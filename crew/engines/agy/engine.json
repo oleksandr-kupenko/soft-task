@@ -15,7 +15,7 @@
       "kind": "quota",
       "evenOnSuccess": true,
       "pattern": "Individual quota reached|RESOURCE_EXHAUSTED",
-      "hint": "agy quota is used up on this Google account (resets in ~4 h). Ask the user to switch the account (Antigravity Manager, then the agy skill's sync-keyring.py) or to pick another profile. Never move the ticket on your own."
+      "hint": "agy quota is used up on this Google account (resets in ~4 h). Ask the user to switch the account (e.g. Antigravity Manager; an installed `agy` skill may describe the steps) or to pick another profile. Never move the ticket on your own."
     },
     {
       "kind": "model",

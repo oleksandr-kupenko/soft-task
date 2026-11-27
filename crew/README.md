@@ -22,7 +22,7 @@ crew doctor [--probe]
 ```text
 /crew <task>                # orchestrator chooses profiles from the ledger
 /crew codex+agy <task>      # restrict to specific engines or profiles
-/crew !secret <task>        # secrets/customer data: excludes untrusted engines (codex)
+/crew !secret <task>        # secrets/customer data: excludes engines marked untrusted in the config
 /crew ab <task>             # run the key ticket on two families, keep the better diff
 ```
 

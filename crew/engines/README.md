@@ -33,7 +33,6 @@ on stop, so `exec` the CLI when nothing has to run after it.
 | Key | Meaning |
 |---|---|
 | `family` | model family; cross-review must use a different family than the executor |
-| `trustedWithSecrets` | `false` → never send credentials, keys or private data to this engine (default `true`) |
 | `detect` | `bin` on PATH, optional `cmd` whose output must match `expect` |
 | `resume` | the adapter can continue `CREW_SESSION` (repairs and retries use it) |
 | `sessionPattern` | regex with one group that finds the session id in the output |

@@ -805,6 +805,8 @@ def cmd_doctor(a):
                 line = f"installed, probe={p}: " + meta.get("probeFailures", {}).get(p, {}).get("hint", "")
         ok_engines[name] = ok
         print(f"{'✓' if ok else '✗'} {name:<10} {line}")
+        if conf.get("engines", {}).get(name, {}).get("trusted_with_secrets") is False:
+            print("    · not trusted with secrets (config): no credentials, keys or private data")
         for note in meta.get("notes", []):
             print(f"    · {note}")
     print("\nprofiles:")

@@ -6,7 +6,7 @@ argument-hint: "[profile|engine ...] [!secret] [ab] <task>"
 
 # crew — you orchestrate, executors code
 
-CLI: `~/.claude/skills/crew/bin/crew` (below: `crew`). Prompt templates: `prompts/`. Adapters: `engines/` (contract in `engines/README.md`). Config: `config.default.toml`, user overrides in `~/.config/crew/config.toml`. Ledger: `~/.config/crew/ledger.md`.
+CLI: `crew` on PATH (`install.sh --bin`), otherwise `bin/crew` next to this file — use its absolute path. Prompt templates: `prompts/`. Adapters: `engines/` (contract in `engines/README.md`). Config: `config.default.toml`, user overrides in `~/.config/crew/config.toml`. Ledger: `~/.config/crew/ledger.md`.
 
 ## Install
 
@@ -28,7 +28,7 @@ You are the **orchestrator and reviewer**, never the executor:
 
 `/crew [selectors] [flags] <task>`
 - **Selectors** (optional, leading tokens): profile names (`codex-high`), engine names (`codex`, `agy`, `softoria`/`soft`), joined with `+` or spaces → use only these. None → your choice.
-- `!secret` — the task touches credentials, private keys or customer data: only engines with `trustedWithSecrets` (not codex). Treat the task as `!secret` on your own when you see such data.
+- `!secret` — the task touches credentials, private keys or customer data: only engines trusted with secrets (`crew doctor` marks the others; set `trusted_with_secrets = false` under `[engines.<name>]` in the config). Treat the task as `!secret` on your own when you see such data.
 - `ab` — run the key ticket on two profiles of different families, compare, keep the better diff, score both.
 
 ## Flow
@@ -41,7 +41,7 @@ You are the **orchestrator and reviewer**, never the executor:
 6. **Launch** each ticket as its own background job — Claude Code: one `Bash` call with `run_in_background: true` per ticket, several in one message for a wave; never `&`-pack several into one call:
 
    ```bash
-   ~/.claude/skills/crew/bin/crew --dir "$PWD" run <profile> /abs/prompt.md --slug 01-api --title "…" --type logic --size M
+   crew --dir "$PWD" run <profile> /abs/prompt.md --slug 01-api --title "…" --type logic --size M
    ```
 
    Launch the whole wave at once: crew queues tickets above the engine's parallel limit itself (Softoria: 3 in working hours, 5 otherwise; see `crew slots`). Do not poll — the job's exit is your signal; its output already contains status, `diff --stat` and the RESULT block.
@@ -60,8 +60,12 @@ No fixed table — the ledger decides over time. Defaults until it has data:
 - Large routine work (many similar files, tests, DTOs, migrations, scripts) → **Softoria**. `soft-high` for S/M and typical work (much faster, frees threads); `soft-max` for tricky logic, test design, L.
 - Hard or subtle tasks (debugging, architecture, cross-cutting changes) → codex or agy; fast turnaround → agy.
 - Ledger rows with n < 3 for a type → alternate between candidate profiles to gather data; once a profile leads clearly, prefer it.
-- Codex never gets `!secret` work (accounts are not trusted).
+- Engines marked «not trusted with secrets» by `crew doctor` never get `!secret` work.
 - Visual QA: Softoria is text-only (uses the see-image vision agent); agy/codex can read images themselves.
+
+## Executors run unattended
+
+Adapters start their CLIs with tool approvals off (agy `--dangerously-skip-permissions`, opencode `--auto`, codex `exec` in `workspace-write`). Your harness's permission check sees only `crew run …`, not those flags — a launch that goes through is **not** the user's consent to unattended executors. Before the first launch in a session, unless the user already accepted it (they invoked `/crew`, said so, or allow `crew run` in their settings), say in one line that executors will edit the project and run commands without asking.
 
 ## No silent substitution
 
@@ -70,7 +74,7 @@ The engine is part of the plan the user sees. **Never move a ticket to another e
 | Situation | What you do |
 |---|---|
 | The harness denies the launch (Claude Code auto mode blocks agy's `--dangerously-skip-permissions`) | Stop that ticket, keep the others going, tell the user: switch this session to bypass-permissions mode, or add an allow rule for `crew run` in their settings (they change it themselves — you never edit your own permissions), or name another profile. |
-| `quota` (agy) | Ask the user to switch the Google account (Antigravity Manager → `python3 ~/.claude/skills/agy/scripts/sync-keyring.py --apply`) or to pick another profile; then `--repair`. |
+| `quota` (agy) | Ask the user to switch the Google account (e.g. Antigravity Manager; if an `agy` skill is installed, follow its account-switch steps) or to pick another profile; then `--repair`. |
 | `quota` / `auth` (codex) | Ask the user to switch / log in (`codex login`) or to pick another profile. |
 | `vpn` (Softoria) | Ask the user to turn on the corporate VPN, then `--repair`. |
 | `gateway` (Softoria) after retries | crew already retried with session resume; tell the user, repair later. |

@@ -19,6 +19,7 @@ parallel = 3
 
 [engines.codex]
 parallel = 2
+# trusted_with_secrets = false   # per engine: never send credentials / private data (`/crew !secret`)
 sandbox = "workspace-write"
 network = true
 

@@ -1,7 +1,6 @@
 {
   "label": "Codex CLI",
   "family": "gpt",
-  "trustedWithSecrets": false,
   "detect": {
     "bin": "codex",
     "cmd": "codex login status 2>&1",
@@ -36,7 +35,6 @@
     }
   ],
   "notes": [
-    "Accounts are not trusted with secrets: no credentials, keys or private customer data in its prompts.",
     "Sandbox is workspace-write with network on ([engines.codex] sandbox / network)."
   ]
 }
