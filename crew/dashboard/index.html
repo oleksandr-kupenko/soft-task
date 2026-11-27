@@ -77,6 +77,14 @@ h3 { font-size: 14px; margin: 18px 0 8px; }
 .notes { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .s-hi { color: var(--done); font-weight: 600; } .s-mid { color: var(--stalled); font-weight: 600; } .s-lo { color: var(--failed); font-weight: 600; }
 .stale { color: var(--failed); font-size: 12px; }
+.back { margin-bottom: 12px; }
+.tasks { display: flex; flex-direction: column; gap: 10px; }
+a.task { display: block; color: inherit; text-decoration: none; background: var(--panel); border: 1px solid var(--line);
+  border-left: 4px solid var(--c, var(--line)); border-radius: 10px; padding: 10px 14px; }
+a.task:hover { border-color: var(--muted); border-left-color: var(--c, var(--line)); }
+a.task .name { font-weight: 600; overflow-wrap: anywhere; }
+a.task .bar { margin: 8px 0 4px; }
+.mini { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -93,20 +101,20 @@ h3 { font-size: 14px; margin: 18px 0 8px; }
 <main id="main"><div class="empty">…</div></main>
 <script>
 const T = {
-  en: { tickets: "Tickets", ledger: "Ledger", none: "No runs yet. Start one with `crew init` and `crew run`.",
+  en: { tickets: "Tasks", ledger: "Ledger", none: "No runs yet. Start one with `crew init` and `crew run`.",
         work: "work hours", off: "off hours", started: "started", updated: "updated", attempts: "attempts",
         repairs: "repairs", quiet: "quiet", log: "log", steps: "steps", reviewOf: "review of", score: "score",
         byType: "By task type", overall: "Overall", recent: "Recent", notes: "Notes", entries: "entries",
         type: "type", profile: "engine · model · effort", n: "n", avg: "avg", range: "min–max", min: "avg min",
-        proj: "project", noLedger: "No scores yet.", events: "events", lost: "dashboard server not answering",
+        proj: "project", noLedger: "No scores yet.", events: "events", lost: "dashboard server not answering", allTasks: "all tasks", ago: "ago",
         st: { queued: "queued", running: "running", stalled: "stalled", review: "review", repair: "repair",
               done: "done", failed: "failed", blocked: "blocked", orphan: "orphan" } },
-  ru: { tickets: "Тикеты", ledger: "Журнал", none: "Прогонов пока нет. Начни с `crew init` и `crew run`.",
+  ru: { tickets: "Задачи", ledger: "Журнал", none: "Прогонов пока нет. Начни с `crew init` и `crew run`.",
         work: "рабочие часы", off: "нерабочие часы", started: "старт", updated: "обновлено", attempts: "попыток",
         repairs: "доработок", quiet: "тишина", log: "лог", steps: "шаги", reviewOf: "ревью", score: "оценка",
         byType: "По типам задач", overall: "Итого", recent: "Последние", notes: "Выводы", entries: "записей",
         type: "тип", profile: "движок · модель · effort", n: "n", avg: "ср.", range: "мин–макс", min: "ср. мин",
-        proj: "проект", noLedger: "Оценок пока нет.", events: "события", lost: "сервер дашборда не отвечает",
+        proj: "проект", noLedger: "Оценок пока нет.", events: "события", lost: "сервер дашборда не отвечает", allTasks: "все задачи", ago: "назад",
         st: { queued: "в очереди", running: "работает", stalled: "завис?", review: "на ревью", repair: "доработка",
               done: "готово", failed: "упал", blocked: "блок", orphan: "сирота" } },
 };
@@ -162,21 +170,55 @@ function card(p, k) {
   </div>`;
 }
 
+const ORDER = { running: 0, stalled: 0, queued: 1, repair: 2, review: 3, blocked: 4, failed: 5, orphan: 5, done: 6 };
+const ticketPct = (k) => {
+  const steps = k.steps || [];
+  if (k.status === "done" || k.status === "review") return 1;
+  return steps.length ? steps.filter((s) => s.done).length / steps.length : 0;
+};
+// The task's colour is its "worst" live status: something running beats review beats done.
+const taskStatus = (ks) => ks.map((k) => k.status).sort((a, b) => (ORDER[a] ?? 9) - (ORDER[b] ?? 9))[0] || "queued";
+const taskId = (p) => encodeURIComponent(p.project);
+const current = () => decodeURIComponent((location.hash.match(/^#task=(.+)$/) || [])[1] || "");
+
+function countsLine(ks) {
+  const counts = {};
+  ks.forEach((k) => counts[k.status] = (counts[k.status] || 0) + 1);
+  return Object.entries(counts).map(([s, n]) => `${t().st[s] || s}: ${n}`).join(" · ");
+}
+
+function renderOverview(ps) {
+  $("main").innerHTML = `<div class="tasks">${ps.map((p) => {
+    const ks = Object.values(p.tickets);
+    const pct = Math.round(100 * ks.reduce((a, k) => a + ticketPct(k), 0) / ks.length);
+    const st = taskStatus(ks);
+    const engines = [...new Set(ks.map((k) => k.engine))].map((e) =>
+      `<span><span class="dot" style="background:${engineColor(e)}"></span>${esc(e)}</span>`).join("");
+    const live = ["running", "stalled", "queued", "repair"].includes(st);
+    return `<a class="task" href="#task=${taskId(p)}" style="--c: var(--${esc(st)})">
+      <div class="row"><span class="name">${esc(p.title)}</span><span class="chip">${esc(t().st[st] || st)}</span></div>
+      <div class="mini"><span class="mono">${esc(p.name)}</span>${engines}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="mini"><span>${pct}%</span><span>${countsLine(ks)}</span>
+        <span>${live ? t().updated + " " + dur(ago(p.updatedAt)) + " " + t().ago : p.updatedAt.slice(0, 16).replace("T", " ")}</span></div>
+    </a>`;
+  }).join("")}</div>`;
+}
+
 function renderTickets() {
   if (!data) return;
   const ps = data.projects.filter((p) => Object.keys(p.tickets || {}).length);
   if (!ps.length) { $("main").innerHTML = `<div class="empty">${esc(t().none)}</div>`; return; }
-  const order = { running: 0, stalled: 0, queued: 1, repair: 2, review: 3, blocked: 4, failed: 5, orphan: 5, done: 6 };
-  $("main").innerHTML = ps.map((p) => {
-    const ks = Object.values(p.tickets).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.slug.localeCompare(b.slug));
-    const counts = {};
-    ks.forEach((k) => counts[k.status] = (counts[k.status] || 0) + 1);
-    const ev = (p.events || []).slice(-4).reverse().map((e) => `${e.at.slice(11, 16)} ${esc(e.text)}`).join(" · ");
-    return `<section class="project"><h2>${esc(p.name)} — ${esc(p.title)}</h2>
-      <div class="sub">${Object.entries(counts).map(([s, n]) => `${t().st[s] || s}: ${n}`).join(" · ")} · ${t().updated} ${p.updatedAt.slice(11, 19)}</div>
-      <div class="grid">${ks.map((k) => card(p, k)).join("")}</div>
-      ${ev ? `<div class="events">${t().events}: ${ev}</div>` : ""}</section>`;
-  }).join("");
+  const p = ps.find((x) => x.project === current());
+  if (!p) return renderOverview(ps);
+  const ks = Object.values(p.tickets).sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.slug.localeCompare(b.slug));
+  const ev = (p.events || []).slice(-6).reverse().map((e) => `${e.at.slice(11, 16)} ${esc(e.text)}`).join(" · ");
+  $("main").innerHTML = `<button class="back" id="back">← ${t().allTasks}</button>
+    <section class="project"><h2>${esc(p.title)}</h2>
+    <div class="sub"><span class="mono">${esc(p.project)}</span> · ${countsLine(ks)} · ${t().updated} ${p.updatedAt.slice(11, 19)}</div>
+    <div class="grid">${ks.map((k) => card(p, k)).join("")}</div>
+    ${ev ? `<div class="events">${t().events}: ${ev}</div>` : ""}</section>`;
+  $("back").onclick = () => { location.hash = ""; };
   document.querySelectorAll("details[data-log]").forEach((d) => {
     d.addEventListener("toggle", () => { d.open ? openLogs.add(d.dataset.log) : openLogs.delete(d.dataset.log); if (d.open) loadLog(d); });
     if (d.open) loadLog(d);
@@ -249,7 +291,8 @@ async function loadLedger() {
   if (tab === "ledger") render();
 }
 
-$("t-tickets").onclick = () => { tab = "tickets"; poll.sig = null; render(); poll(); };
+$("t-tickets").onclick = () => { tab = "tickets"; if (location.hash) location.hash = ""; poll.sig = null; render(); poll(); };
+window.addEventListener("hashchange", () => { tab = "tickets"; poll.sig = null; render(); window.scrollTo(0, 0); });
 $("t-ledger").onclick = () => { tab = "ledger"; render(); loadLedger(); };
 $("lang").onclick = () => { lang = lang === "ru" ? "en" : "ru"; try { localStorage.setItem("crew.lang", lang); } catch {} poll.sig = null; render(); };
 poll(); setInterval(poll, 2000);
