@@ -65,7 +65,9 @@ No fixed table — the ledger decides over time. Defaults until it has data:
 
 ## Executors run unattended
 
-Adapters start their CLIs with tool approvals off (agy `--dangerously-skip-permissions`, opencode `--auto`, codex `exec` in `workspace-write`). Your harness's permission check sees only `crew run …`, not those flags — a launch that goes through is **not** the user's consent to unattended executors. Before the first launch in a session, unless the user already accepted it (they invoked `/crew`, said so, or allow `crew run` in their settings), say in one line that executors will edit the project and run commands without asking.
+Adapters start their CLIs with tool approvals off (agy `--dangerously-skip-permissions`, opencode `--auto`, codex `exec` in `workspace-write`). Your harness's permission check sees only `crew …`, not those flags, so a launch that goes through proves nothing about consent.
+
+Before the first launch in a session check it yourself: the session runs in bypass-permissions mode, **or** the user's settings allow crew (Claude Code: a `Bash(crew:*)` entry in `permissions.allow` of `~/.claude/settings.json`, `settings.local.json` or the project's `.claude/settings*.json`). Neither → remind the user once, then go on: switch the session to bypass-permissions, or add `"Bash(crew:*)"` to `permissions.allow` themselves (you never edit your own permissions). The same reminder when a launch is actually blocked — then stop that ticket until the user answers.
 
 ## No silent substitution
 
