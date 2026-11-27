@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crew</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --line: #e3e6eb; --text: #1b1f24; --muted: #6a737d;
+  --track: #eceff3; --code: #f1f3f6;
+  --queued: #8a94a0; --running: #2f6fdd; --stalled: #c98a00; --review: #7b4fd6; --repair: #d9661f;
+  --done: #2a9d5b; --failed: #d23c3c; --blocked: #b8334f; --orphan: #9a5b5b;
+  --softoria: #2f6fdd; --agy: #1a9e8f; --codex: #c2410c; --other: #8a94a0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --panel: #171b21; --line: #262c35; --text: #e6e9ee; --muted: #8b95a3;
+    --track: #232a33; --code: #11151a;
+    --running: #5b8ff0; --review: #9d7af0; --done: #3cbf75; --failed: #f06262; --stalled: #e0a72e;
+    --softoria: #5b8ff0; --agy: #33c1b0; --codex: #f0783e;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, pre, .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-size: 12.5px; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+  padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+header h1 { margin: 0; font-size: 17px; letter-spacing: .3px; }
+.slots { display: flex; gap: 8px; flex-wrap: wrap; }
+.slot { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+.slot b { font-weight: 600; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.tabs { display: flex; gap: 4px; margin-left: auto; }
+button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line);
+  border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button.on { background: var(--text); color: var(--panel); border-color: var(--text); }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; }
+.project { margin-bottom: 26px; }
+.project h2 { font-size: 15px; margin: 0 0 2px; }
+.project .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  border-left: 4px solid var(--c, var(--line)); min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.slug { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { margin-left: auto; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  color: #fff; background: var(--c, var(--queued)); text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+.kind { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.title { margin: 4px 0 6px; overflow-wrap: anywhere; }
+.profile { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin: 10px 0 4px; }
+.bar i { display: block; height: 100%; background: var(--c, var(--running)); transition: width .4s; }
+.bar.indet i { width: 30% !important; animation: slide 1.4s infinite ease-in-out; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.step { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.warn { color: var(--stalled); font-weight: 600; }
+.fail { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--failed) 12%, transparent);
+  font-size: 12.5px; overflow-wrap: anywhere; }
+.note { margin-top: 6px; font-size: 12.5px; overflow-wrap: anywhere; }
+.score { font-weight: 700; }
+details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+pre.log { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 6px 0 0;
+  max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+ol.steps { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; }
+ol.steps li.done { color: var(--muted); text-decoration: line-through; }
+.events { font-size: 12px; color: var(--muted); margin-top: 10px; }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; overflow: hidden; margin-bottom: 18px; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; }
+.tablewrap { overflow-x: auto; }
+h3 { font-size: 14px; margin: 18px 0 8px; }
+.notes { white-space: pre-wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.s-hi { color: var(--done); font-weight: 600; } .s-mid { color: var(--stalled); font-weight: 600; } .s-lo { color: var(--failed); font-weight: 600; }
+.stale { color: var(--failed); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>crew</h1>
+  <div class="slots" id="slots"></div>
+  <span class="stale" id="stale"></span>
+  <div class="tabs">
+    <button id="t-tickets" class="on">Tickets</button>
+    <button id="t-ledger">Ledger</button>
+    <button id="lang">RU</button>
+  </div>
+</header>
+<main id="main"><div class="empty">…</div></main>
+<script>
+const T = {
+  en: { tickets: "Tickets", ledger: "Ledger", none: "No runs yet. Start one with `crew init` and `crew run`.",
+        work: "work hours", off: "off hours", started: "started", updated: "updated", attempts: "attempts",
+        repairs: "repairs", quiet: "quiet", log: "log", steps: "steps", reviewOf: "review of", score: "score",
+        byType: "By task type", overall: "Overall", recent: "Recent", notes: "Notes", entries: "entries",
+        type: "type", profile: "engine · model · effort", n: "n", avg: "avg", range: "min–max", min: "avg min",
+        proj: "project", noLedger: "No scores yet.", events: "events", lost: "dashboard server not answering",
+        st: { queued: "queued", running: "running", stalled: "stalled", review: "review", repair: "repair",
+              done: "done", failed: "failed", blocked: "blocked", orphan: "orphan" } },
+  ru: { tickets: "Тикеты", ledger: "Журнал", none: "Прогонов пока нет. Начни с `crew init` и `crew run`.",
+        work: "рабочие часы", off: "нерабочие часы", started: "старт", updated: "обновлено", attempts: "попыток",
+        repairs: "доработок", quiet: "тишина", log: "лог", steps: "шаги", reviewOf: "ревью", score: "оценка",
+        byType: "По типам задач", overall: "Итого", recent: "Последние", notes: "Выводы", entries: "записей",
+        type: "тип", profile: "движок · модель · effort", n: "n", avg: "ср.", range: "мин–макс", min: "ср. мин",
+        proj: "проект", noLedger: "Оценок пока нет.", events: "события", lost: "сервер дашборда не отвечает",
+        st: { queued: "в очереди", running: "работает", stalled: "завис?", review: "на ревью", repair: "доработка",
+              done: "готово", failed: "упал", blocked: "блок", orphan: "сирота" } },
+};
+let lang = (navigator.language || "").slice(0, 2) === "ru" ? "ru" : "en";
+try { lang = localStorage.getItem("crew.lang") || lang; } catch {}
+let tab = "tickets", data = null, ledger = null;
+const openLogs = new Set(), openSteps = new Set();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const t = () => T[lang];
+const engineColor = (e) => `var(--${["softoria", "agy", "codex"].includes(e) ? e : "other"})`;
+const ago = (iso) => iso ? Math.max(0, (Date.now() - Date.parse(iso)) / 1000) : null;
+function dur(s) {
+  if (s == null) return "–";
+  s = Math.round(s);
+  if (s < 60) return s + "s";
+  if (s < 3600) return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+  return Math.floor(s / 3600) + "h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "m";
+}
+const scoreClass = (v) => v == null ? "" : v >= 8 ? "s-hi" : v >= 6 ? "s-mid" : "s-lo";
+
+function card(p, k) {
+  const steps = k.steps || [], done = steps.filter((s) => s.done).length;
+  const live = ["running", "stalled", "queued"].includes(k.status);
+  const pct = steps.length ? Math.round(100 * done / steps.length) : (k.status === "done" || k.status === "review" ? 100 : 0);
+  const cur = steps.find((s) => !s.done);
+  const elapsed = k.startedAt ? (k.endedAt ? (Date.parse(k.endedAt) - Date.parse(k.startedAt)) / 1000 : ago(k.startedAt)) : null;
+  const quiet = live && k.lastOutputAt ? ago(k.lastOutputAt) : null;
+  const key = p.project + "|" + k.slug;
+  const kind = k.kind === "review" ? `<span class="kind">${t().reviewOf} ${esc(k.of || "")}</span>` : "";
+  const meta = [
+    elapsed != null ? `⏱ ${dur(elapsed)}` : "",
+    k.attempts > 1 ? `${t().attempts}: ${k.attempts}` : "",
+    k.repairs ? `${t().repairs}: ${k.repairs}` : "",
+    k.type ? esc(k.type) + (k.size ? " · " + esc(k.size) : "") : "",
+    quiet != null && quiet > 120 ? `<span class="warn">${t().quiet} ${dur(quiet)}</span>` : "",
+    k.score != null ? `${t().score}: <span class="score ${scoreClass(k.score)}">${k.score}/10</span>` : "",
+  ].filter(Boolean).map((m) => `<span>${m}</span>`).join("");
+  return `<div class="card" style="--c: var(--${esc(k.status)})">
+    <div class="row"><span class="slug mono">${esc(k.slug)}</span>${kind}<span class="chip">${esc(t().st[k.status] || k.status)}</span></div>
+    ${k.title && k.title !== k.slug ? `<div class="title">${esc(k.title)}</div>` : ""}
+    <div class="profile"><span class="dot" style="background:${engineColor(k.engine)}"></span>${esc(k.engine)} · ${esc(k.model)}${k.effort ? " · " + esc(k.effort) : ""}</div>
+    <div class="bar ${!steps.length && live && k.status !== "queued" ? "indet" : ""}"><i style="width:${pct}%"></i></div>
+    <div class="step">${steps.length ? `${done}/${steps.length}${cur && live ? " — " + esc(cur.text) : ""}` : ""}</div>
+    <div class="meta">${meta}</div>
+    ${k.failure ? `<div class="fail"><b>${esc(k.failure.kind)}</b> — ${esc(k.failure.hint || "")}</div>` : ""}
+    ${k.note ? `<div class="note">${esc(k.note)}</div>` : ""}
+    ${k.scoreNote ? `<div class="note">★ ${esc(k.scoreNote)}</div>` : ""}
+    ${steps.length ? `<details data-steps="${esc(key)}" ${openSteps.has(key) ? "open" : ""}><summary>${t().steps}</summary>
+      <ol class="steps">${steps.map((s) => `<li value="${s.n}" class="${s.done ? "done" : ""}">${esc(s.text)}${s.note ? " — <i>" + esc(s.note) + "</i>" : ""}</li>`).join("")}</ol></details>` : ""}
+    <details data-log="${esc(key)}" data-root="${esc(p.project)}" data-slug="${esc(k.slug)}" ${openLogs.has(key) ? "open" : ""}>
+      <summary>${t().log}</summary><pre class="log" id="log-${esc(key)}">…</pre></details>
+  </div>`;
+}
+
+function renderTickets() {
+  if (!data) return;
+  const ps = data.projects.filter((p) => Object.keys(p.tickets || {}).length);
+  if (!ps.length) { $("main").innerHTML = `<div class="empty">${esc(t().none)}</div>`; return; }
+  const order = { running: 0, stalled: 0, queued: 1, repair: 2, review: 3, blocked: 4, failed: 5, orphan: 5, done: 6 };
+  $("main").innerHTML = ps.map((p) => {
+    const ks = Object.values(p.tickets).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.slug.localeCompare(b.slug));
+    const counts = {};
+    ks.forEach((k) => counts[k.status] = (counts[k.status] || 0) + 1);
+    const ev = (p.events || []).slice(-4).reverse().map((e) => `${e.at.slice(11, 16)} ${esc(e.text)}`).join(" · ");
+    return `<section class="project"><h2>${esc(p.name)} — ${esc(p.title)}</h2>
+      <div class="sub">${Object.entries(counts).map(([s, n]) => `${t().st[s] || s}: ${n}`).join(" · ")} · ${t().updated} ${p.updatedAt.slice(11, 19)}</div>
+      <div class="grid">${ks.map((k) => card(p, k)).join("")}</div>
+      ${ev ? `<div class="events">${t().events}: ${ev}</div>` : ""}</section>`;
+  }).join("");
+  document.querySelectorAll("details[data-log]").forEach((d) => {
+    d.addEventListener("toggle", () => { d.open ? openLogs.add(d.dataset.log) : openLogs.delete(d.dataset.log); if (d.open) loadLog(d); });
+    if (d.open) loadLog(d);
+  });
+  document.querySelectorAll("details[data-steps]").forEach((d) =>
+    d.addEventListener("toggle", () => d.open ? openSteps.add(d.dataset.steps) : openSteps.delete(d.dataset.steps)));
+}
+
+const logCache = {};
+async function loadLog(d) {
+  const key = d.dataset.log, pre = d.querySelector("pre");
+  if (logCache[key]) pre.textContent = logCache[key];
+  try {
+    const r = await fetch(`/api/log?root=${encodeURIComponent(d.dataset.root)}&slug=${encodeURIComponent(d.dataset.slug)}&n=120`);
+    const text = await r.text();
+    const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+    logCache[key] = text || "(empty)";
+    pre.textContent = logCache[key];
+    if (stick || pre.dataset.first !== "1") { pre.scrollTop = pre.scrollHeight; pre.dataset.first = "1"; }
+  } catch {}
+}
+
+function renderLedger() {
+  if (!ledger) return;
+  if (!ledger.entries) { $("main").innerHTML = `<div class="empty">${t().noLedger}</div>`; return; }
+  const prof = (g) => `<span class="dot" style="background:${engineColor(g.engine)}"></span>${esc(g.engine)} · ${esc(g.model)} · ${esc(g.effort || "")}`;
+  const sc = (v) => `<span class="${scoreClass(v)}">${v ?? "–"}</span>`;
+  $("main").innerHTML = `
+    <h3>${t().overall} · ${ledger.entries} ${t().entries}</h3>
+    <div class="tablewrap"><table><tr><th>${t().profile}</th><th>${t().n}</th><th>${t().avg}</th><th>${t().min}</th><th>${t().repairs}</th></tr>
+    ${ledger.overall.map((g) => `<tr><td>${prof(g)}</td><td>${g.n}</td><td>${sc(g.avg)}</td><td>${g.minutes ?? "–"}</td><td>${g.repairs}</td></tr>`).join("")}</table></div>
+    <h3>${t().byType}</h3>
+    <div class="tablewrap"><table><tr><th>${t().type}</th><th>${t().profile}</th><th>${t().n}</th><th>${t().avg}</th><th>${t().range}</th><th>${t().min}</th><th>${t().repairs}</th></tr>
+    ${ledger.byType.map((g) => `<tr><td>${esc(g.type)}</td><td>${prof(g)}</td><td>${g.n}</td><td>${sc(g.avg)}</td><td>${g.min ?? "–"}–${g.max ?? "–"}</td><td>${g.minutes ?? "–"}</td><td>${g.repairs}</td></tr>`).join("")}</table></div>
+    <h3>${t().recent}</h3>
+    <div class="tablewrap"><table><tr><th></th><th>${t().type}</th><th>${t().profile}</th><th>${t().score}</th><th>${t().proj}</th><th></th></tr>
+    ${ledger.recent.map((r) => `<tr><td class="mono">${esc((r.at || "").slice(0, 10))}</td><td>${esc(r.type)}${r.size ? " · " + esc(r.size) : ""}</td><td>${prof(r)}</td><td>${sc(r.score)}</td><td>${esc(r.project || "")} <span class="mono">${esc(r.slug || "")}</span></td><td>${esc(r.note || "")}</td></tr>`).join("")}</table></div>
+    ${ledger.notes ? `<h3>${t().notes}</h3><div class="notes">${esc(ledger.notes.replace(/^## Notes\s*/, "").replace(/<!--[\s\S]*?-->/g, "").trim()) || "–"}</div>` : ""}`;
+}
+
+function renderHeader() {
+  $("t-tickets").textContent = t().tickets;
+  $("t-ledger").textContent = t().ledger;
+  $("lang").textContent = lang === "ru" ? "EN" : "RU";
+  $("t-tickets").classList.toggle("on", tab === "tickets");
+  $("t-ledger").classList.toggle("on", tab === "ledger");
+  if (!data) return;
+  $("slots").innerHTML = Object.entries(data.slots).map(([e, u]) =>
+    `<span class="slot"><span class="dot" style="background:${engineColor(e)}"></span>${esc(e)} <b>${u.used}/${u.limit}</b></span>`).join("")
+    + `<span class="slot">${data.workHours ? t().work : t().off}</span>`;
+}
+
+function render() { renderHeader(); tab === "tickets" ? renderTickets() : renderLedger(); }
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    data = await r.json();
+    $("stale").textContent = "";
+    if (tab === "tickets") {
+      // Re-render only when something changed, so open <details> and scroll survive.
+      const sig = JSON.stringify(data.projects) + JSON.stringify(data.slots);
+      if (sig !== poll.sig) { poll.sig = sig; render(); } else renderHeader();
+      document.querySelectorAll("details[data-log][open]").forEach(loadLog);
+    } else renderHeader();
+  } catch { $("stale").textContent = t().lost; }
+}
+async function loadLedger() {
+  try { ledger = await (await fetch("/api/ledger", { cache: "no-store" })).json(); } catch {}
+  if (tab === "ledger") render();
+}
+
+$("t-tickets").onclick = () => { tab = "tickets"; poll.sig = null; render(); poll(); };
+$("t-ledger").onclick = () => { tab = "ledger"; render(); loadLedger(); };
+$("lang").onclick = () => { lang = lang === "ru" ? "en" : "ru"; try { localStorage.setItem("crew.lang", lang); } catch {} poll.sig = null; render(); };
+poll(); setInterval(poll, 2000);
+setInterval(() => { if (tab === "tickets" && data) { poll.sig = null; renderTickets(); } }, 15000);
+setInterval(() => { if (tab === "ledger") loadLedger(); }, 10000);
+</script>
+</body>
+</html>

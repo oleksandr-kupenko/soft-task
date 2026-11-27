@@ -1,0 +1,62 @@
+# crew defaults. Override any key in ~/.config/crew/config.toml (same layout);
+# tables are merged key by key, so a user file only needs the keys it changes.
+
+[dashboard]
+port = 47831
+
+# Working hours of the people who share rate-limited engines. Engines with
+# parallel_work / parallel_off use the first number inside these hours.
+[schedule]
+work_days = [1, 2, 3, 4, 5]   # ISO weekday: 1 = Monday
+work_hours = [9, 19]          # [from, to) local time
+
+[engines.softoria]
+parallel_work = 3
+parallel_off = 5
+
+[engines.agy]
+parallel = 3
+
+[engines.codex]
+parallel = 2
+sandbox = "workspace-write"
+network = true
+
+# A profile = engine + model + reasoning effort. Tickets name a profile, and the
+# ledger scores each profile separately, so `soft-high` and `soft-max` are
+# compared as two different executors. Add a profile for every new model.
+
+[profiles.soft-max]
+engine = "softoria"
+model = "softoria/Softoria-HD"
+effort = "max"
+
+[profiles.soft-high]
+engine = "softoria"
+model = "softoria/Softoria-HD"
+effort = "high"
+
+[profiles.agy-high]
+engine = "agy"
+model = "gemini-4-hydrogen"
+effort = "high"
+
+[profiles.agy-xhigh]
+engine = "agy"
+model = "gemini-4-hydrogen"
+effort = "xhigh"
+
+[profiles.codex-high]
+engine = "codex"
+model = "gpt-6.2-sol"
+effort = "high"
+
+[profiles.codex-medium]
+engine = "codex"
+model = "gpt-6.2-sol"
+effort = "medium"
+
+[profiles.codex-xhigh]
+engine = "codex"
+model = "gpt-6.2-sol"
+effort = "xhigh"

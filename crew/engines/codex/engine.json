@@ -1,0 +1,42 @@
+{
+  "label": "Codex CLI",
+  "family": "gpt",
+  "trustedWithSecrets": false,
+  "detect": {
+    "bin": "codex",
+    "cmd": "codex login status 2>&1",
+    "expect": "logged in",
+    "fail": "codex is not logged in (`codex login`)"
+  },
+  "resume": true,
+  "sessionPattern": "session id:\\s*([0-9a-f][0-9a-f-]{20,})",
+  "retries": 2,
+  "backoff": [
+    30,
+    90
+  ],
+  "stallMinutes": 15,
+  "resumeMessage": "The previous turn was cut off by a connection error, not by you. Continue the same task from where you stopped. Check the working tree first, do not redo finished steps, and finish with the result block the task asks for.",
+  "failures": [
+    {
+      "kind": "quota",
+      "pattern": "usage limit|You've hit your usage limit|exceeded your current quota|rate limit reached|Too Many Requests",
+      "hint": "Codex account limit reached. Ask the user to switch the account (`codex login`) or to pick another profile. Never move the ticket on your own."
+    },
+    {
+      "kind": "auth",
+      "pattern": "not logged in|Please log in|401 Unauthorized|token (has )?expired|refresh token",
+      "hint": "Codex is not logged in or the token expired: the user runs `codex login`."
+    },
+    {
+      "kind": "network",
+      "retry": true,
+      "pattern": "stream disconnected|error sending request|connection reset|operation timed out|Reconnecting",
+      "hint": "Connection errors talking to OpenAI after retries."
+    }
+  ],
+  "notes": [
+    "Accounts are not trusted with secrets: no credentials, keys or private customer data in its prompts.",
+    "Sandbox is workspace-write with network on ([engines.codex] sandbox / network)."
+  ]
+}

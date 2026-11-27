@@ -74,6 +74,12 @@ Depth: `strict` · `normal` (default) · `deep` · **`task`**
 
 The agent opens a dashboard at `http://127.0.0.1:<port>/dashboard.html` (EN / UK / RU).
 
+## crew — light mode
+
+For smaller or well-defined tasks where you do not need specs, manifest gates, or `.soft-task/` state, use `crew`: your session agent orchestrates and reviews diffs while external CLIs (`softoria`, `agy`, `codex`) write the code and a ledger scores each profile.
+
+See [crew/README.md](crew/README.md).
+
 ## Layout
 
 ```

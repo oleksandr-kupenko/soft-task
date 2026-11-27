@@ -1,0 +1,54 @@
+{
+  "label": "Softoria (opencode)",
+  "family": "glm",
+  "detect": {
+    "bin": "opencode",
+    "cmd": "opencode models 2>/dev/null",
+    "expect": "^softoria/",
+    "fail": "opencode has no 'softoria' provider"
+  },
+  "resume": true,
+  "retries": 3,
+  "backoff": [
+    30,
+    90,
+    180
+  ],
+  "stallMinutes": 20,
+  "failures": [
+    {
+      "kind": "auth",
+      "pattern": "AuthenticationError|Error code: 40[13]|invalid api key",
+      "hint": "Softoria rejected the key: check SOFTORIA_API_KEY / the opencode provider. Never print the key."
+    },
+    {
+      "kind": "gateway",
+      "retry": true,
+      "probe": true,
+      "pattern": "BadGateway|ServiceUnavailable|GatewayTimeout|Error code: 50[0234]|InternalServerError|RateLimit|Error code: 429|model group .* failed|overloaded",
+      "hint": "Softoria gateway kept failing after retries with session resume. Repair the ticket later."
+    },
+    {
+      "kind": "network",
+      "retry": true,
+      "probe": true,
+      "pattern": "ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|socket hang up|APIConnectionError|Connection error|network error",
+      "hint": "Network errors talking to Softoria."
+    }
+  ],
+  "probeFailures": {
+    "vpn": {
+      "hint": "No connection to Softoria: the corporate VPN is most likely off. Ask the user to turn it on, then relaunch the ticket with `crew run <profile> <prompt> --slug <slug> --repair`."
+    },
+    "auth": {
+      "hint": "Softoria rejected the key: check SOFTORIA_API_KEY / the opencode provider."
+    },
+    "nokey": {
+      "hint": "No Softoria key configured (SOFTORIA_API_KEY or opencode provider)."
+    }
+  },
+  "notes": [
+    "Needs the corporate VPN. Slow (tens of minutes per ticket); limits follow [schedule].",
+    "Text-only: it reads screenshots through the see-image skill's vision agent."
+  ]
+}
