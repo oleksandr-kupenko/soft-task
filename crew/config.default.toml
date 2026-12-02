@@ -22,6 +22,13 @@ parallel = 2
 # trusted_with_secrets = false   # per engine: never send credentials / private data (`/crew !secret`)
 sandbox = "workspace-write"
 network = true
+# Optional per-engine accounts (each table adds env vars with ~ / $VAR expanded):
+# account = "work"
+# fallback_accounts = ["personal"]
+# [engines.codex.accounts.work]
+# CODEX_HOME = "~/.codex"
+# [engines.codex.accounts.personal]
+# CODEX_HOME = "~/.codex-personal"
 
 # A profile = engine + model + reasoning effort. Tickets name a profile, and the
 # ledger scores each profile separately, so `soft-high` and `soft-max` are

@@ -22,6 +22,8 @@ It gets these variables:
 | `CREW_TITLE` | a title to give the session, unique per ticket |
 | `CREW_WORKDIR` | project root (also the cwd) |
 | `CREW_ENGINE_CONF` | JSON of `[engines.<name>]` from the config |
+| `CREW_PREV_ACCOUNT_ENV` | when switching accounts mid-session, JSON of the previous account's expanded env vars |
+| `CREW_ORIGINAL_PROMPT_FILE` | when switching accounts mid-session, the ticket's original prompt (`CREW_PROMPT_FILE` is the resume message) |
 | `CREW_SLUG`, `CREW_BIN` | the ticket slug and the absolute path of `crew` (for `crew tick`) |
 
 Exit code 0 = the agent finished its turn. Print `CREW_SESSION=<id>` if the CLI does not
@@ -41,5 +43,12 @@ on stop, so `exec` the CLI when nothing has to run after it.
 | `failures[]` | `kind`, `pattern` (regex over the attempt's output), `hint` for the orchestrator; `retry`; `probe` (run probe.sh first); `evenOnSuccess` (match even on exit 0) |
 | `probeFailures` | probe result → failure that replaces the retry (e.g. `vpn`) |
 | `notes` | shown by `crew doctor` |
+
+## Accounts (config)
+
+Any engine can define named accounts under `[engines.<name>]`:
+- `account` — default account name (defaults to the first key under `accounts`).
+- `fallback_accounts` — list of account names tried in order on `quota`.
+- `[engines.<name>.accounts.<acct>]` — env vars added to `run.sh` and `detect.cmd` (`~` and `$VAR` expanded).
 
 A new engine = a new folder plus a profile in `~/.config/crew/config.toml`.

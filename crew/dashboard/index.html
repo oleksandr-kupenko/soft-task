@@ -156,7 +156,7 @@ function card(p, k) {
   return `<div class="card" style="--c: var(--${esc(k.status)})">
     <div class="row"><span class="slug mono">${esc(k.slug)}</span>${kind}<span class="chip">${esc(t().st[k.status] || k.status)}</span></div>
     ${k.title && k.title !== k.slug ? `<div class="title">${esc(k.title)}</div>` : ""}
-    <div class="profile"><span class="dot" style="background:${engineColor(k.engine)}"></span>${esc(k.engine)} · ${esc(k.model)}${k.effort ? " · " + esc(k.effort) : ""}</div>
+    <div class="profile"><span class="dot" style="background:${engineColor(k.engine)}"></span>${esc(k.engine)} · ${esc(k.model)}${k.effort ? " · " + esc(k.effort) : ""}${k.account ? " · " + esc(k.account) : ""}</div>
     <div class="bar ${!steps.length && live && k.status !== "queued" ? "indet" : ""}"><i style="width:${pct}%"></i></div>
     <div class="step">${steps.length ? `${done}/${steps.length}${cur && live ? " — " + esc(cur.text) : ""}` : ""}</div>
     <div class="meta">${meta}</div>

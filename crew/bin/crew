@@ -9,7 +9,7 @@ slots, stall detection, the live dashboard and the ledger of scores.
     crew doctor [--probe]                 which engines/profiles work on this machine
     crew init "<task title>"              start a new run in this project
     crew run <profile> <prompt.md> --slug 01-api [--title ..] [--type logic] [--size M]
-             [--kind exec|review] [--of 01-api] [--repair]
+             [--kind exec|review] [--of 01-api] [--repair] [--account NAME]
     crew wait [slug ...] [--timeout MIN] [--any]
     crew tick <slug> <n> [--note ..]      executor: step n is done
     crew set <slug> <status> [--note ..]  orchestrator: review | repair | done | failed | blocked
@@ -65,6 +65,9 @@ DEFAULT_RESUME = ("The previous turn was cut off by an infrastructure error, not
 INCOMPLETE_RESUME = ("You ended your turn before finishing the task: there is no `=== RESULT ===` block yet. "
                      "Continue from where you stopped: check the working tree, do the remaining steps, "
                      "then print the result block exactly as the task asks.")
+QUOTA_RESUME = ("The previous turn hit an account usage limit and was moved to another account. "
+                "Continue the same task from where you stopped. Check the working tree first, "
+                "do not redo finished steps, and finish with the result block the task asks for.")
 
 
 def now():
@@ -124,6 +127,41 @@ def profile(conf, name):
     if not p:
         die(f"unknown profile '{name}'. Known: {', '.join(conf.get('profiles', {}))}")
     return dict(p, name=name)
+
+
+def engine_accounts(conf, engine):
+    return conf.get("engines", {}).get(engine, {}).get("accounts") or {}
+
+
+def account_env(conf, engine, name):
+    accts = engine_accounts(conf, engine)
+    if name not in accts:
+        known = ", ".join(accts) if accts else "none"
+        die(f"unknown account '{name}' for engine '{engine}'. Known: {known}")
+    return {k: os.path.expanduser(os.path.expandvars(str(v))) for k, v in accts[name].items()}
+
+
+def default_account(conf, engine):
+    accts = engine_accounts(conf, engine)
+    if not accts:
+        return None
+    name = conf.get("engines", {}).get(engine, {}).get("account") or next(iter(accts))
+    if name not in accts:
+        die(f"unknown account '{name}' for engine '{engine}'. Known: {', '.join(accts)}")
+    return name
+
+
+def fallback_chain(conf, engine, start):
+    if not start:
+        return []
+    accts = engine_accounts(conf, engine)
+    chain = [start]
+    for fb in conf.get("engines", {}).get(engine, {}).get("fallback_accounts") or []:
+        if fb not in accts:
+            die(f"unknown account '{fb}' for engine '{engine}'. Known: {', '.join(accts)}")
+        if fb not in chain:
+            chain.append(fb)
+    return chain
 
 
 def in_work_hours(conf, ts=None):
@@ -425,6 +463,8 @@ def cmd_run(a):
     conf = config()
     prof = profile(conf, a.profile)
     meta = engine_meta(prof["engine"])
+    if a.account:
+        account_env(conf, prof["engine"], a.account)
     root = project_root(a.dir)
     d = crew_dir(root)
     slug = re.sub(r"[^a-z0-9._-]+", "-", a.slug.lower()).strip("-")
@@ -437,11 +477,20 @@ def cmd_run(a):
     attempt_prompt = os.path.join(d, "prompts", f"{slug}.{int(now())}.md")
     shutil.copyfile(src, attempt_prompt)
 
+    accts = engine_accounts(conf, prof["engine"])
     with state(root, create=True) as st:
         t = st["tickets"].get(slug)
         if t and t["status"] in ACTIVE and ticket_alive(t):
             die(f"ticket {slug} is already {t['status']} (pid {t['pid']})")
         repair = bool(t) and a.repair
+        prev_acct_on_repair = t.get("account") if repair else None
+        if a.account:
+            acct = a.account
+        elif repair and accts and t.get("account") in accts:
+            acct = t["account"]
+        else:
+            acct = default_account(conf, prof["engine"])
+        chain = fallback_chain(conf, prof["engine"], acct)
         if t and not a.repair:
             if os.path.exists(log):
                 os.replace(log, log + f".{int(now())}")
@@ -457,7 +506,7 @@ def cmd_run(a):
             if new_steps:
                 t["steps"] = new_steps
         t.update({"profile": prof["name"], "engine": prof["engine"], "model": prof["model"],
-                  "effort": prof.get("effort"), "family": meta.get("family"), "status": "queued",
+                  "effort": prof.get("effort"), "account": acct, "family": meta.get("family"), "status": "queued",
                   "pid": os.getpid(), "pidStart": proc_start(os.getpid()), "queuedAt": iso(), "startedAt": None, "endedAt": None,
                   "failure": None, "attempts": 0, "lastOutputAt": None, "logBytes": 0,
                   "prompt": attempt_prompt, "log": log, "note": None})
@@ -465,7 +514,7 @@ def cmd_run(a):
             t["type"] = a.type
         if a.size:
             t["size"] = a.size
-        event(st, f"{slug}: {'repair' if repair else 'launch'} on {prof['name']}")
+        event(st, f"{slug}: {'repair' if repair else 'launch'} on {prof['name']}" + (f" ({acct})" if acct else ""))
         session = t.get("session") if repair and meta.get("resume") else None
 
     if not repair or not os.path.exists(tree):
@@ -487,7 +536,12 @@ def cmd_run(a):
     backoff = meta.get("backoff", [30, 90, 180])
     stall_s = 60 * float(conf.get("engines", {}).get(prof["engine"], {}).get("stall_minutes",
                                                                            meta.get("stallMinutes", 15)))
-    status, failure, code, attempt = "failed", None, 1, 0
+    status, failure, code, retry_count, run_count = "failed", None, 1, 0, 0
+    tried = [acct] if acct else []
+    switch_note = None
+    prev_acct_env = (account_env(conf, prof["engine"], prev_acct_on_repair)
+                     if repair and prev_acct_on_repair and prev_acct_on_repair != acct
+                     and prev_acct_on_repair in accts and session and meta.get("resume") else None)
     started = now()
 
     with slot(conf, prof["engine"], root,
@@ -500,14 +554,24 @@ def cmd_run(a):
                        CREW_PROMPT_FILE=prompt_file, CREW_WORKDIR=root, CREW_TITLE=f"crew {slug}",
                        CREW_SESSION=session or "", CREW_SLUG=slug, CREW_BIN=os.path.realpath(__file__),
                        CREW_ENGINE_CONF=json.dumps(conf.get("engines", {}).get(prof["engine"], {})))
+            env.pop("CREW_PREV_ACCOUNT_ENV", None)
+            env.pop("CREW_ORIGINAL_PROMPT_FILE", None)
+            if acct:
+                env.update(account_env(conf, prof["engine"], acct))
+            if prev_acct_env:
+                env["CREW_PREV_ACCOUNT_ENV"] = json.dumps(prev_acct_env)
+                env["CREW_ORIGINAL_PROMPT_FILE"] = attempt_prompt
+            prev_acct_env = None
+            run_count += 1
             offset = os.path.getsize(log) if os.path.exists(log) else 0
+            acct_tag = f" · {acct}" if acct else ""
             with open(log, "ab") as out:
-                out.write(f"\n=== CREW attempt {attempt + 1} · {prof['name']} · {iso()} ===\n".encode())
+                out.write(f"\n=== CREW attempt {run_count} · {prof['name']}{acct_tag} · {iso()} ===\n".encode())
                 out.flush()
                 child = subprocess.Popen([os.path.join(meta["dir"], "run.sh")], cwd=root, env=env,
                                          stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                          start_new_session=True)
-            set_ticket(childPid=child.pid, attempts=attempt + 1)
+            set_ticket(childPid=child.pid, attempts=run_count)
             last_size, last_out, last_beat, stalled = -1, now(), 0.0, False
             while child.poll() is None:
                 if stop["sig"]:
@@ -554,14 +618,35 @@ def cmd_run(a):
                 p = probe(meta)
                 if p and p != "ok" and p in meta.get("probeFailures", {}):
                     failure = dict(meta["probeFailures"][p], kind=p)
-            if not failure.get("retry") or attempt >= retries:
+            if failure["kind"] == "quota":
+                next_acct = next((x for x in chain if x not in tried), None)
+                if next_acct:
+                    prev_acct = acct
+                    acct = next_acct
+                    tried.append(acct)
+                    switch_note = f"switched account {prev_acct} → {acct} (quota)"
+                    with open(log, "a") as f:
+                        f.write(f"\n=== CREW account {prev_acct} → {acct} (quota) ===\n")
+                    with state(root) as st:
+                        st["tickets"][slug].update(account=acct, note=switch_note)
+                        event(st, f"{slug}: account {prev_acct} → {acct} (quota)")
+                    if session and meta.get("resume"):
+                        prev_acct_env = account_env(conf, prof["engine"], prev_acct)
+                        prompt_file = os.path.join(d, "prompts", f"{slug}.resume.md")
+                        open(prompt_file, "w").write(failure.get("message") or QUOTA_RESUME)
+                    else:
+                        prompt_file = attempt_prompt
+                    continue
+                if tried:
+                    failure = dict(failure, hint=f"{failure.get('hint', '')} (tried accounts: {', '.join(tried)})".strip())
+            if not failure.get("retry") or retry_count >= retries:
                 break
-            wait = failure.get("wait", backoff[min(attempt, len(backoff) - 1)])
-            attempt += 1
+            wait = failure.get("wait", backoff[min(retry_count, len(backoff) - 1)])
+            retry_count += 1
             with open(log, "a") as f:
-                f.write(f"\n=== CREW retry {attempt}/{retries} kind={failure['kind']} wait={wait}s "
+                f.write(f"\n=== CREW retry {retry_count}/{retries} kind={failure['kind']} wait={wait}s "
                         f"session={session or 'none'} ===\n")
-            set_ticket(note=f"retry {attempt}/{retries} after {failure['kind']}, waiting {wait}s")
+            set_ticket(note=f"retry {retry_count}/{retries} after {failure['kind']}, waiting {wait}s")
             time.sleep(wait)
             if session and meta.get("resume"):
                 prompt_file = os.path.join(d, "prompts", f"{slug}.resume.md")
@@ -577,9 +662,9 @@ def cmd_run(a):
     with state(root) as st:
         t = st["tickets"][slug]
         if not failure:
-            t["note"] = None
+            t["note"] = switch_note
         minutes = round((now() - started) / 60, 1)
-        t["history"].append({"at": iso(), "profile": prof["name"], "status": status,
+        t["history"].append({"at": iso(), "profile": prof["name"], "account": acct, "status": status,
                              "failure": failure and failure["kind"], "minutes": minutes})
         t.update(status=status, endedAt=iso(), failure=failure, pid=None, pidStart=None, childPid=None,
                  durationMin=round(sum(h.get("minutes") or 0 for h in t["history"]), 1),   # all runs incl. repairs
@@ -606,8 +691,9 @@ def print_summary(root, t):
             full = f.read()
     except FileNotFoundError:
         full = ""
+    acct = f" · {t['account']}" if t.get("account") else ""
     print(f"CREW {slug}: {status}" + (f" — {failure['kind']}: {failure.get('hint', '')}" if failure else "")
-          + f" · {t.get('profile', '')} · {minutes} min · log {log}")
+          + f" · {t.get('profile', '')}{acct} · {minutes} min · log {log}")
     stat = git_diff(root, slug, stat=True)
     if stat:
         print("\n--- diff --stat (since ticket start, includes other tickets in flight) ---\n" + stat.rstrip())
@@ -711,7 +797,8 @@ def fmt_ticket(t):
     done = sum(s["done"] for s in steps)
     prog = f"{done}/{len(steps)}" if steps else "-"
     fail = f" [{t['failure']['kind']}]" if t.get("failure") else ""
-    return (f"{t['slug']:<22} {t['status']:<8} {t.get('profile', ''):<13} steps {prog:<6} "
+    prof = t.get("profile", "") + (f" · {t['account']}" if t.get("account") else "")
+    return (f"{t['slug']:<22} {t['status']:<8} {prof:<13} steps {prog:<6} "
             f"{t.get('kind', 'exec'):<6} {t.get('title', '')[:40]}{fail}")
 
 
@@ -778,6 +865,22 @@ def cmd_slots(_a):
         print(f"{e:<10} {u['used']}/{u['limit']}  ({hours})")
 
 
+def detect_check(det, env=None):
+    if not det.get("cmd"):
+        return True, "ready", "ready"
+    logged = "logged" in (det.get("expect") or "").lower()
+    try:
+        r = subprocess.run(det["cmd"], shell=True, env=env, capture_output=True, text=True, timeout=60)
+        out = r.stdout + r.stderr
+        ok = r.returncode == 0 and (not det.get("expect") or re.search(det["expect"], out, re.I | re.M))
+        if ok:
+            return True, "ready", ("logged in" if logged else "ready")
+        fail = det.get("fail", out.strip()[:120])
+        return False, f"installed, check failed: {fail}", (("not logged in: " if logged else "check failed: ") + fail)
+    except subprocess.TimeoutExpired:
+        return False, "installed, check timed out", "check timed out"
+
+
 def cmd_doctor(a):
     conf = config()
     ok_engines = {}
@@ -785,19 +888,23 @@ def cmd_doctor(a):
         meta = engine_meta(name)
         det = meta.get("detect", {})
         binary = shutil.which(det.get("bin", name))
+        accts = engine_accounts(conf, name)
+        acct_lines = []
         line, ok = "", bool(binary)
         if not binary:
             line = f"not installed ({det.get('bin', name)} not on PATH)"
-        elif det.get("cmd"):
-            try:
-                r = subprocess.run(det["cmd"], shell=True, capture_output=True, text=True, timeout=60)
-                out = r.stdout + r.stderr
-                ok = r.returncode == 0 and (not det.get("expect") or re.search(det["expect"], out, re.I | re.M))
-                line = "ready" if ok else f"installed, check failed: {det.get('fail', out.strip()[:120])}"
-            except subprocess.TimeoutExpired:
-                ok, line = False, "installed, check timed out"
+        elif accts:
+            def_acct = default_account(conf, name)
+            acct_ok = {}
+            for acct_name in accts:
+                env = dict(os.environ, **account_env(conf, name, acct_name))
+                a_ok, _, a_msg = detect_check(det, env)
+                acct_ok[acct_name] = a_ok
+                acct_lines.append((acct_name, a_ok, a_msg))
+            ok = acct_ok[def_acct]
+            line = f"ready (default: {def_acct})" if ok else f"default account '{def_acct}' failed"
         else:
-            line = "ready"
+            ok, line, _ = detect_check(det)
         if ok and a.probe and os.path.exists(os.path.join(meta["dir"], "probe.sh")):
             p = probe(meta)
             if p != "ok":
@@ -805,6 +912,8 @@ def cmd_doctor(a):
                 line = f"installed, probe={p}: " + meta.get("probeFailures", {}).get(p, {}).get("hint", "")
         ok_engines[name] = ok
         print(f"{'✓' if ok else '✗'} {name:<10} {line}")
+        for acct_name, a_ok, a_msg in acct_lines:
+            print(f"    {'✓' if a_ok else '✗'} {acct_name}: {a_msg}")
         if conf.get("engines", {}).get(name, {}).get("trusted_with_secrets") is False:
             print("    · not trusted with secrets (config): no credentials, keys or private data")
         for note in meta.get("notes", []):
@@ -1083,6 +1192,7 @@ def main():
     p.add_argument("--kind", choices=["exec", "review"], default="exec")
     p.add_argument("--of", help="for --kind review: the ticket under review")
     p.add_argument("--repair", action="store_true", help="same ticket again: keep its snapshot, resume session")
+    p.add_argument("--account", help="account name for the engine")
     p.set_defaults(fn=cmd_run)
 
     p = sub.add_parser("wait")

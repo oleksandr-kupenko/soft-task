@@ -63,6 +63,13 @@ No fixed table — the ledger decides over time. Defaults until it has data:
 - Engines marked «not trusted with secrets» by `crew doctor` never get `!secret` work.
 - Visual QA: Softoria is text-only (uses the see-image vision agent); agy/codex can read images themselves.
 
+### Accounts
+
+Engines can define named accounts in `~/.config/crew/config.toml` (`account`, `fallback_accounts`, `[engines.<name>.accounts.<acct>]`):
+- Fresh runs use the engine's default account; `--repair` stays on the ticket's last account.
+- Pass `--account <name>` on `crew run` only when the user asks for a specific account.
+- On `quota`, `crew` automatically falls back through `fallback_accounts` (same engine and profile, carrying over the session when possible). When a ticket switched accounts, tell the user in one line.
+
 ## Executors run unattended
 
 Adapters start their CLIs with tool approvals off (agy `--dangerously-skip-permissions`, opencode `--auto`, codex `exec` in `workspace-write`). Your harness's permission check sees only `crew …`, not those flags, so a launch that goes through proves nothing about consent.
@@ -71,13 +78,14 @@ Before the first launch in a session check it yourself: the session runs in bypa
 
 ## No silent substitution
 
-The engine is part of the plan the user sees. **Never move a ticket to another engine on your own.** When a profile cannot run:
+The engine is part of the plan the user sees. **Never move a ticket to another engine on your own.** (Switching accounts within the same engine and profile via `fallback_accounts` is allowed because the user configured it.) When a profile cannot run:
 
 | Situation | What you do |
 |---|---|
 | The harness denies the launch (Claude Code auto mode blocks agy's `--dangerously-skip-permissions`) | Stop that ticket, keep the others going, tell the user: switch this session to bypass-permissions mode, or add an allow rule for `crew run` in their settings (they change it themselves — you never edit your own permissions), or name another profile. |
-| `quota` (agy) | Ask the user to switch the Google account (e.g. Antigravity Manager; if an `agy` skill is installed, follow its account-switch steps) or to pick another profile; then `--repair`. |
-| `quota` / `auth` (codex) | Ask the user to switch / log in (`codex login`) or to pick another profile. |
+| `quota` (agy) | `crew` falls back through `fallback_accounts` if configured; once exhausted, ask the user to switch the Google account (e.g. Antigravity Manager; if an `agy` skill is installed, follow its account-switch steps) or pick another profile, then `--repair`. |
+| `quota` (codex) | `crew` already falls back through configured accounts; once all are exhausted, ask the user to wait for the reset, log in elsewhere, or pick another profile. |
+| `auth` (codex) | Ask the user to log in (`codex login` for that account) or pick another profile. |
 | `vpn` (Softoria) | Ask the user to turn on the corporate VPN, then `--repair`. |
 | `gateway` (Softoria) after retries | crew already retried with session resume; tell the user, repair later. |
 | `stalled` on the dashboard | Engine is silent for a while — check `crew log <slug>`; Softoria thinks for long stretches, so give it time; if it is clearly hung: `crew stop <slug>` and ask. |

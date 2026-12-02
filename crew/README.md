@@ -54,6 +54,7 @@ Per-project state lives in `<project>/.crew/` (auto-added to `.git/info/exclude`
 ## Adding a profile or engine
 
 - **New profile**: add a `[profiles.<name>]` table (`engine`, `model`, `effort`) to `~/.config/crew/config.toml`. Tables merge key-by-key over `config.default.toml`.
+- **Accounts (any engine)**: under `[engines.<name>]` set `account` (default), `fallback_accounts` (tried in order on `quota`), and `[engines.<name>.accounts.<acct>]` tables of env vars (`~` and `$VAR` expanded). Override per launch with `crew run ... --account <acct>`.
 - **New engine**: create `engines/<name>/` or `~/.config/crew/engines/<name>/` (user adapters win) with `engine.json` and executable `run.sh` (plus optional `probe.sh`) per [`engines/README.md`](engines/README.md), then add a profile referencing it.
 
 ## Relation to soft-task

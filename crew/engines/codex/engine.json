@@ -20,7 +20,7 @@
     {
       "kind": "quota",
       "pattern": "usage limit|You've hit your usage limit|exceeded your current quota|rate limit reached|Too Many Requests",
-      "hint": "Codex account limit reached. Ask the user to switch the account (`codex login`) or to pick another profile. Never move the ticket on your own."
+      "hint": "Codex usage limit reached (crew already tried any configured fallback accounts). Ask the user to wait for the reset, switch / log in to another account, or pick another profile; never move the ticket to another engine on your own."
     },
     {
       "kind": "auth",
