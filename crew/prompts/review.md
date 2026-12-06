@@ -26,7 +26,7 @@ Skip style nits unless they hide a bug. Verify each claim by reading the code â€
 4. Write the findings.
 
 ## Progress
-After each step run: `{{CREW}} tick {{SLUG}} <step number>` (ignore failures).
+After each step run: `{{CREW}} --run {{RUN}} tick {{SLUG}} <step number>` (ignore failures).
 
 ## Result
 Print a line `=== RESULT ===` and after it, nothing but:

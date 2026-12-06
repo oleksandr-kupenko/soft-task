@@ -20,7 +20,7 @@ An orchestrator reviews your `git diff` afterwards, so keep changes minimal and 
 ## Progress
 After you finish each step from «Steps», run (exactly, from the project root):
 
-    {{CREW}} tick {{SLUG}} <step number> --note "<few words>"
+    {{CREW}} --run {{RUN}} tick {{SLUG}} <step number> --note "<few words>"
 
 It only updates a progress bar; if it fails, ignore it and continue.
 

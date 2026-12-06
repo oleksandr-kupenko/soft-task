@@ -49,7 +49,7 @@ crew/
   prompts/              executor.md and review.md templates
 ```
 
-Per-project state lives in `<project>/.crew/` (auto-added to `.git/info/exclude`), holding `state.json`, per-ticket logs, copied prompts, and tree snapshots. User overrides and ledger live in `~/.config/crew/`.
+Per-project state lives in `<project>/.crew/` (auto-added to `.git/info/exclude`). Every `crew init` is its own run in `.crew/runs/<id>/` — `state.json`, per-ticket logs, copied prompts and tree snapshots — so several orchestrators can share a project; pass `--run <id>` (or `$CREW_RUN`) to pick one. A pre-runs `.crew/state.json` is read as the run `legacy`. User overrides and ledger live in `~/.config/crew/`.
 
 ## Adding a profile or engine
 

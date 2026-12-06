@@ -7,20 +7,27 @@ the engine adapter, a git snapshot for the diff, the log, retries, parallel
 slots, stall detection, the live dashboard and the ledger of scores.
 
     crew doctor [--probe]                 which engines/profiles work on this machine
-    crew init "<task title>"              start a new run in this project
+    crew init "<task title>"              start a new run in this project, print its id
+    crew status [--all] [--json]          this run (or every run in the project, with zones)
+    crew close                            mark the run finished
     crew run <profile> <prompt.md> --slug 01-api [--title ..] [--type logic] [--size M]
-             [--kind exec|review] [--of 01-api] [--repair] [--account NAME]
+             [--kind exec|review] [--of 01-api] [--repair] [--account NAME] [--zone src/a/**,src/b.ts]
     crew wait [slug ...] [--timeout MIN] [--any]
     crew tick <slug> <n> [--note ..]      executor: step n is done
     crew set <slug> <status> [--note ..]  orchestrator: review | repair | done | failed | blocked
-    crew status | diff <slug> [--stat] | result <slug> | log <slug> [-n 60] | stop <slug>
+    crew diff <slug> [--stat] | result <slug> | log <slug> [-n 60] | stop <slug>
+
+Every command except init takes --run <id> (before or after the subcommand; or $CREW_RUN).
+Without it crew uses the run that holds the slug, else the only open run, else stops and
+lists the candidates: several orchestrators can share one project, one run each.
     crew dash [--stop]                    start the dashboard server, print its URL
     crew profiles | slots
     crew ledger add <slug> --score 8 [--type ..] [--size ..] [--note ..]
     crew ledger [summary]                 rebuild the table in ledger.md, print it
 
 Adapters live in <root>/engines/<name>/ (engine.json + run.sh [+ probe.sh]).
-State: <project>/.crew/ (git-excluded). Config and ledger: ~/.config/crew/.
+State: <project>/.crew/runs/<id>/ (git-excluded; a pre-runs .crew/state.json reads as run "legacy").
+Config and ledger: ~/.config/crew/.
 """
 
 import argparse
@@ -201,8 +208,7 @@ def project_root(start=None):
 
 def crew_dir(root):
     d = os.path.join(root, ".crew")
-    for sub in ("logs", "prompts", "trees"):
-        os.makedirs(os.path.join(d, sub), exist_ok=True)
+    os.makedirs(d, exist_ok=True)
     exclude = os.path.join(root, ".git", "info", "exclude")
     with contextlib.suppress(OSError):   # sandboxes often make .git read-only; the exclude is a nicety
         text = open(exclude).read() if os.path.exists(exclude) else ""
@@ -212,19 +218,114 @@ def crew_dir(root):
     return d
 
 
-@contextlib.contextmanager
-def state(root, write=True, create=False):
-    if not create and not os.path.exists(os.path.join(root, ".crew", "state.json")):
+# Several orchestrators can work in one project at once (two chat sessions, say). Each
+# `crew init` is its own run under .crew/runs/<id>/ with its own state, lock, logs,
+# prompts and snapshots, so one session's init never touches another's tickets.
+# A pre-runs project keeps its .crew/state.json in place and is read as the run "legacy".
+LEGACY = "legacy"
+OPEN_DAYS = 2   # a run with unfinished tickets and no news for this long no longer counts as open
+
+
+class Run:
+    def __init__(self, root, rid):
+        self.root, self.id = root, rid
+        self.dir = os.path.join(root, ".crew") if rid == LEGACY else os.path.join(root, ".crew", "runs", rid)
+
+    def path(self, *parts):
+        return os.path.join(self.dir, *parts)
+
+    def ensure(self):
+        crew_dir(self.root)
+        for sub in ("logs", "prompts", "trees"):
+            os.makedirs(self.path(sub), exist_ok=True)
+        return self
+
+
+def read_state(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def list_runs(root):
+    """Every run in the project with its state, most recently updated first."""
+    ids = [LEGACY] if os.path.exists(os.path.join(root, ".crew", "state.json")) else []
+    with contextlib.suppress(OSError):
+        ids += sorted(os.listdir(os.path.join(root, ".crew", "runs")))
+    out = []
+    for rid in ids:
+        run = Run(root, rid)
+        st = read_state(run.path("state.json"))
+        if st:
+            st.setdefault("id", rid)
+            out.append((run, st))
+    out.sort(key=lambda x: x[1].get("updatedAt") or "", reverse=True)
+    return out
+
+
+def live_tickets(st):
+    return [t for t in st.get("tickets", {}).values() if t.get("status") in ACTIVE and ticket_alive(t)]
+
+
+def run_open(st):
+    """Still someone's work in progress: a live ticket, or recent and not yet finished."""
+    if live_tickets(st):
+        return True
+    if st.get("closedAt"):
+        return False
+    with contextlib.suppress(ValueError, TypeError):
+        if now() - dt.datetime.fromisoformat(st.get("updatedAt")).timestamp() > OPEN_DAYS * 86400:
+            return False
+    ts = st.get("tickets", {}).values()
+    return not ts or any(t.get("status") not in FINAL for t in ts)
+
+
+def run_label(run, st):
+    live = live_tickets(st)
+    return (f"{run.id} — {st.get('title', '')}" + (f" · {len(live)} running" if live else "")
+            + ("" if run_open(st) else " · closed"))
+
+
+def pick_run(a, slugs=()):
+    """The run a command acts on: --run / $CREW_RUN, else the run holding the slug, else the only open run."""
+    root = project_root(a.dir)
+    rid = getattr(a, "run", None) or os.environ.get("CREW_RUN")
+    runs = list_runs(root)
+    if rid:
+        hit = next((r for r, _ in runs if r.id == rid), None)
+        if not hit:
+            die(f"no run '{rid}' in {root}. Runs: " + (", ".join(r.id for r, _ in runs) or "none"))
+        return hit
+    if not runs:
         die(f"no crew run in {root} — run `crew init` there, or pass --dir <project>")
-    d = crew_dir(root)
-    path = os.path.join(d, "state.json")
-    with open(os.path.join(d, "state.lock"), "w") as lock:
+    pool = [(r, st) for r, st in runs if run_open(st)] or runs[:1]
+    slugs = [s for s in slugs if s]
+    if slugs:
+        for cands in (pool, runs):
+            has = [(r, st) for r, st in cands if all(s in st.get("tickets", {}) for s in slugs)]
+            if len(has) == 1:
+                return has[0][0]
+            if has:
+                die(f"ticket {', '.join(slugs)} exists in several runs — pass --run:\n  "
+                    + "\n  ".join(run_label(r, st) for r, st in has))
+    if len(pool) == 1:
+        return pool[0][0]
+    die("several open crew runs in this project — pass --run <id> (from `crew init`):\n  "
+        + "\n  ".join(run_label(r, st) for r, st in pool))
+
+
+@contextlib.contextmanager
+def state(run, write=True, create=False):
+    path = run.path("state.json")
+    if not create and not os.path.exists(path):
+        die(f"no crew run '{run.id}' in {run.root} — run `crew init` there, or pass --dir <project>")
+    run.ensure()
+    with open(run.path("state.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            st = json.load(open(path)) if os.path.exists(path) else None
-        except json.JSONDecodeError:
-            st = None
-        st = st or new_state(root, os.path.basename(root))
+        st = read_state(path) or new_state(run, os.path.basename(run.root))
+        st.setdefault("id", run.id)
         yield st
         if write:
             st["updatedAt"] = iso()
@@ -232,11 +333,11 @@ def state(root, write=True, create=False):
             with open(tmp, "w") as f:
                 json.dump(st, f, ensure_ascii=False, indent=1)
             os.replace(tmp, path)
-            touch_project(root)
+            touch_project(run.root)
 
 
-def new_state(root, title):
-    return {"project": root, "name": os.path.basename(root), "title": title,
+def new_state(run, title):
+    return {"project": run.root, "name": os.path.basename(run.root), "id": run.id, "title": title,
             "startedAt": iso(), "updatedAt": iso(), "tickets": {}, "events": []}
 
 
@@ -269,7 +370,7 @@ def _touch_project(root):
 def ticket_of(st, slug):
     t = st["tickets"].get(slug)
     if not t:
-        die(f"no ticket '{slug}' in {st['project']}/.crew/state.json")
+        die(f"no ticket '{slug}' in run '{st.get('id', '?')}' of {st['project']}")
     return t
 
 
@@ -362,8 +463,9 @@ def snapshot(root, out):
     return bool(tree)
 
 
-def git_diff(root, slug, stat=False):
-    base_file = os.path.join(root, ".crew", "trees", slug)
+def git_diff(run, slug, stat=False):
+    root = run.root
+    base_file = run.path("trees", slug)
     if not os.path.exists(base_file):
         return None
     with tempfile.TemporaryDirectory(dir=os.path.dirname(base_file)) as scratch:
@@ -465,20 +567,27 @@ def cmd_run(a):
     meta = engine_meta(prof["engine"])
     if a.account:
         account_env(conf, prof["engine"], a.account)
-    root = project_root(a.dir)
-    d = crew_dir(root)
     slug = re.sub(r"[^a-z0-9._-]+", "-", a.slug.lower()).strip("-")
     src = a.prompt if os.path.isabs(a.prompt) else os.path.join(os.getcwd(), a.prompt)
     if not os.path.exists(src):
         die(f"prompt not found: {a.prompt}")
+    # Bound once: every later write goes to this run's own state file, whatever
+    # other orchestrators init or launch in the project meanwhile.
+    if not list_runs(project_root(a.dir)) and not (getattr(a, "run", None) or os.environ.get("CREW_RUN")):
+        new_run(project_root(a.dir), a.title or slug)   # `crew run` without `crew init`, as before runs existed
+    run = pick_run(a, (slug,) if a.repair else ()).ensure()   # a new ticket never binds to another run by its slug
+    root, d = run.root, run.dir
+    zone = [z.strip() for z in (a.zone or "").split(",") if z.strip()]
+    if zone:
+        warn_zone_overlap(run, slug, zone)
     text = open(src).read()
-    log = os.path.join(d, "logs", slug + ".log")
-    tree = os.path.join(d, "trees", slug)
-    attempt_prompt = os.path.join(d, "prompts", f"{slug}.{int(now())}.md")
+    log = run.path("logs", slug + ".log")
+    tree = run.path("trees", slug)
+    attempt_prompt = run.path("prompts", f"{slug}.{int(now())}.md")
     shutil.copyfile(src, attempt_prompt)
 
     accts = engine_accounts(conf, prof["engine"])
-    with state(root, create=True) as st:
+    with state(run) as st:
         t = st["tickets"].get(slug)
         if t and t["status"] in ACTIVE and ticket_alive(t):
             die(f"ticket {slug} is already {t['status']} (pid {t['pid']})")
@@ -514,15 +623,33 @@ def cmd_run(a):
             t["type"] = a.type
         if a.size:
             t["size"] = a.size
+        if zone:
+            t["zone"] = zone
         event(st, f"{slug}: {'repair' if repair else 'launch'} on {prof['name']}" + (f" ({acct})" if acct else ""))
         session = t.get("session") if repair and meta.get("resume") else None
+        mine = json.loads(json.dumps(t))   # the ticket as launched, to restore it if the state loses it
+    print(f"crew: {slug} in run {run.id}", flush=True)
 
     if not repair or not os.path.exists(tree):
         snapshot(root, tree)
 
+    def own_ticket(st):
+        """This run's ticket; a state file that lost it (deleted, hand-edited) gets it back."""
+        t = st["tickets"].get(slug)
+        if t is None:
+            with contextlib.suppress(OSError), open(log, "a") as f:
+                f.write(f"\n=== CREW ticket {slug} was missing from run {run.id}; restored ===\n")
+            t = st["tickets"][slug] = mine
+            event(st, f"{slug}: restored after it vanished from the state")
+        mine.update(t)
+        return t
+
     def set_ticket(**kw):
-        with state(root) as st:
-            st["tickets"][slug].update(kw)
+        try:
+            with state(run, create=True) as st:
+                own_ticket(st).update(kw)
+        except OSError as e:   # never let bookkeeping kill the engine's run
+            print(f"crew: state update failed ({e}); the engine keeps running", file=sys.stderr)
 
     stop = {"sig": None}
 
@@ -552,7 +679,7 @@ def cmd_run(a):
         while True:
             env = dict(os.environ, CREW_MODEL=prof["model"], CREW_EFFORT=str(prof.get("effort") or ""),
                        CREW_PROMPT_FILE=prompt_file, CREW_WORKDIR=root, CREW_TITLE=f"crew {slug}",
-                       CREW_SESSION=session or "", CREW_SLUG=slug, CREW_BIN=os.path.realpath(__file__),
+                       CREW_SESSION=session or "", CREW_SLUG=slug, CREW_RUN=run.id, CREW_BIN=os.path.realpath(__file__),
                        CREW_ENGINE_CONF=json.dumps(conf.get("engines", {}).get(prof["engine"], {})))
             env.pop("CREW_PREV_ACCOUNT_ENV", None)
             env.pop("CREW_ORIGINAL_PROMPT_FILE", None)
@@ -627,8 +754,8 @@ def cmd_run(a):
                     switch_note = f"switched account {prev_acct} → {acct} (quota)"
                     with open(log, "a") as f:
                         f.write(f"\n=== CREW account {prev_acct} → {acct} (quota) ===\n")
-                    with state(root) as st:
-                        st["tickets"][slug].update(account=acct, note=switch_note)
+                    with state(run, create=True) as st:
+                        own_ticket(st).update(account=acct, note=switch_note)
                         event(st, f"{slug}: account {prev_acct} → {acct} (quota)")
                     if session and meta.get("resume"):
                         prev_acct_env = account_env(conf, prof["engine"], prev_acct)
@@ -659,8 +786,8 @@ def cmd_run(a):
     with open(log, "a") as f:
         f.write(f"\nCREW_STATUS={status if not failure else failure['kind']}\nCREW_SESSION={session or ''}\n"
                 f"CREW_EXIT={code}\n")
-    with state(root) as st:
-        t = st["tickets"][slug]
+    with state(run, create=True) as st:
+        t = own_ticket(st)
         if not failure:
             t["note"] = switch_note
         minutes = round((now() - started) / 60, 1)
@@ -671,7 +798,7 @@ def cmd_run(a):
                  logBytes=os.path.getsize(log))
         event(st, f"{slug}: {status}" + (f" ({failure['kind']})" if failure else ""))
 
-    print_summary(root, t)
+    print_summary(run, t)
     sys.exit(0 if status in ("review", "done") else 1)
 
 
@@ -680,9 +807,9 @@ def elapsed_minutes(t):
     return round((now() - dt.datetime.fromisoformat(start).timestamp()) / 60, 1) if start else 0.0
 
 
-def print_summary(root, t):
+def print_summary(run, t):
     slug, status, failure = t["slug"], t["status"], t.get("failure")
-    log = t.get("log") or os.path.join(root, ".crew", "logs", slug + ".log")
+    log = t.get("log") or run.path("logs", slug + ".log")
     minutes = t.get("durationMin") if t.get("endedAt") else None
     if minutes is None:
         minutes = elapsed_minutes(t)
@@ -694,7 +821,7 @@ def print_summary(root, t):
     acct = f" · {t['account']}" if t.get("account") else ""
     print(f"CREW {slug}: {status}" + (f" — {failure['kind']}: {failure.get('hint', '')}" if failure else "")
           + f" · {t.get('profile', '')}{acct} · {minutes} min · log {log}")
-    stat = git_diff(root, slug, stat=True)
+    stat = git_diff(run, slug, stat=True)
     if stat:
         print("\n--- diff --stat (since ticket start, includes other tickets in flight) ---\n" + stat.rstrip())
     res = result_block(full)
@@ -710,12 +837,12 @@ def cmd_wait(a):
     if not math.isfinite(seconds) or seconds < 0:
         die("--timeout must be a finite, non-negative number of minutes")
     deadline = time.monotonic() + seconds
-    root = project_root(a.dir)
+    run = pick_run(a, a.slugs)
     slugs = dict.fromkeys(a.slugs) if a.slugs else None
     finished = []
     while True:
         pending = {}
-        with state(root, write=False) as st:
+        with state(run, write=False) as st:
             if slugs is None:
                 slugs = [slug for slug, t in st["tickets"].items() if t["status"] in ACTIVE]
             for slug in slugs:
@@ -733,7 +860,7 @@ def cmd_wait(a):
         time.sleep(min(5, remaining))
 
     for t in finished:
-        print_summary(root, t)
+        print_summary(run, t)
     for slug, t in pending.items():
         steps = t.get("steps") or []
         done = sum(s["done"] for s in steps)
@@ -746,23 +873,78 @@ def cmd_wait(a):
 
 # ---------------------------------------------------------------- small commands
 
+def new_run(root, title):
+    base = time.strftime("%m%d-%H%M")
+    os.makedirs(os.path.join(crew_dir(root), "runs"), exist_ok=True)
+    for n in range(1000):
+        rid = base if n == 0 else f"{base}-{n + 1}"
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(os.path.join(root, ".crew", "runs", rid))   # atomic: two inits never share an id
+            break
+    else:
+        die(f"cannot pick a run id under {root}/.crew/runs")
+    run = Run(root, rid)
+    with state(run, create=True) as st:
+        st.update(new_state(run, title))
+        event(st, f"run started: {title}")
+    return run
+
+
+def describe_others(run, header):
+    """Print the project's other open runs: title, tickets, zones — what a new orchestrator must not trample."""
+    others = [(r, st) for r, st in list_runs(run.root) if r.id != run.id and run_open(st)]
+    if not others:
+        return
+    print(header)
+    for r, st in others:
+        print(f"  run {run_label(r, st)}")
+        for t in st.get("tickets", {}).values():
+            live = t.get("status") in ACTIVE and ticket_alive(t)
+            if live or t.get("status") not in FINAL:
+                print(f"    {t['slug']:<22} {('orphan' if t.get('status') in ACTIVE and not live else t['status']):<8} "
+                      f"zone: {', '.join(t.get('zone') or []) or '—'}")
+
+
 def cmd_init(a):
-    root = project_root(a.dir)
-    d = crew_dir(root)
-    path = os.path.join(d, "state.json")
-    if os.path.exists(path):
-        hist = os.path.join(d, "history")
-        os.makedirs(hist, exist_ok=True)
-        os.replace(path, os.path.join(hist, f"state.{int(now())}.json"))
-    with state(root, create=True) as st:
-        st.update(new_state(root, a.title))
-        event(st, f"run started: {a.title}")
-    print(f"crew run '{a.title}' in {root}")
+    run = new_run(project_root(a.dir), a.title)
+    print(f"crew run '{a.title}' in {run.root}\nrun id: {run.id}   (pass --run {run.id} to every crew command of this run)")
+    describe_others(run, "crew: other runs are open in this project — keep your zones apart from theirs:")
+
+
+def cmd_close(a):
+    run = pick_run(a)
+    with state(run) as st:
+        if live_tickets(st):
+            die(f"run {run.id} still has running tickets: {', '.join(t['slug'] for t in live_tickets(st))}")
+        st["closedAt"] = iso()
+        event(st, "run closed")
+    print(f"run {run.id} closed")
+
+
+def zone_key(z):
+    """The literal directory/file prefix of a zone entry (everything before the first glob character)."""
+    return re.split(r"[*?\[{]", z, maxsplit=1)[0].rstrip("/")
+
+
+def zones_overlap(z1, z2):
+    for p in map(zone_key, z1):
+        for q in map(zone_key, z2):
+            if not p or not q or p == q or p.startswith(q + "/") or q.startswith(p + "/"):
+                return True
+    return False
+
+
+def warn_zone_overlap(run, slug, zone):
+    for r, st in list_runs(run.root):
+        for t in live_tickets(st):
+            if (r.id, t["slug"]) != (run.id, slug) and t.get("zone") and zones_overlap(zone, t["zone"]):
+                print(f"crew: WARNING zone overlaps live ticket {t['slug']} of run {r.id} "
+                      f"({', '.join(t['zone'])})", file=sys.stderr, flush=True)
 
 
 def cmd_tick(a):
-    root = project_root(a.dir)
-    with state(root) as st:
+    run = pick_run(a, (a.slug,))
+    with state(run) as st:
         t = ticket_of(st, a.slug)
         steps = t.setdefault("steps", [])
         hit = next((s for s in steps if s["n"] == a.n), None)
@@ -780,8 +962,8 @@ def cmd_tick(a):
 def cmd_set(a):
     if a.status not in STATUSES:
         die(f"status must be one of {', '.join(STATUSES)}")
-    root = project_root(a.dir)
-    with state(root) as st:
+    run = pick_run(a, (a.slug,))
+    with state(run) as st:
         t = ticket_of(st, a.slug)
         t["status"] = a.status
         if a.note:
@@ -798,58 +980,72 @@ def fmt_ticket(t):
     prog = f"{done}/{len(steps)}" if steps else "-"
     fail = f" [{t['failure']['kind']}]" if t.get("failure") else ""
     prof = t.get("profile", "") + (f" · {t['account']}" if t.get("account") else "")
+    zone = f"  zone: {', '.join(t['zone'])}" if t.get("zone") else ""
     return (f"{t['slug']:<22} {t['status']:<8} {prof:<13} steps {prog:<6} "
-            f"{t.get('kind', 'exec'):<6} {t.get('title', '')[:40]}{fail}")
+            f"{t.get('kind', 'exec'):<6} {t.get('title', '')[:40]}{fail}{zone}")
+
+
+def print_run(run, st):
+    print(f"run {run_label(run, st)} — {run.root}")
+    for t in st["tickets"].values():
+        if t.get("status") in ACTIVE and not ticket_alive(t):
+            t = dict(t, status="orphan")
+        print("  " + fmt_ticket(t))
 
 
 def cmd_status(a):
-    root = project_root(a.dir)
-    with state(root, write=False) as st:
+    if a.all:
+        root = project_root(a.dir)
+        runs = list_runs(root)
+        if a.json:
+            print(json.dumps([st for _, st in runs], ensure_ascii=False, indent=1))
+            return
+        if not runs:
+            print(f"no crew runs in {root}")
+        for r, st in runs:
+            print_run(r, st)
+        return
+    run = pick_run(a)
+    with state(run, write=False) as st:
         if a.json:
             print(json.dumps(st, ensure_ascii=False, indent=1))
             return
-        print(f"{st['title']} — {root}")
-        for t in st["tickets"].values():
-            if t.get("status") in ACTIVE and not ticket_alive(t):
-                t = dict(t, status="orphan")
-            print("  " + fmt_ticket(t))
+        print_run(run, st)
 
 
 def cmd_diff(a):
-    root = project_root(a.dir)
-    out = git_diff(root, a.slug, stat=a.stat)
+    out = git_diff(pick_run(a, (a.slug,)), a.slug, stat=a.stat)
     if out is None:
         die("no snapshot for this ticket (not a git repo?)")
     sys.stdout.write(out)
 
 
-def cmd_result(a):
-    root = project_root(a.dir)
-    log = os.path.join(root, ".crew", "logs", a.slug + ".log")
+def ticket_log(a):
+    log = pick_run(a, (a.slug,)).path("logs", a.slug + ".log")
     if not os.path.exists(log):
         die(f"no log for {a.slug}")
-    res = result_block(open(log, encoding="utf-8", errors="replace").read())
+    return open(log, encoding="utf-8", errors="replace").read()
+
+
+def cmd_result(a):
+    res = result_block(ticket_log(a))
     if res is None:
         die("no RESULT block in the log", 1)
     print(res)
 
 
 def cmd_log(a):
-    root = project_root(a.dir)
-    log = os.path.join(root, ".crew", "logs", a.slug + ".log")
-    if not os.path.exists(log):
-        die(f"no log for {a.slug}")
-    print("\n".join(open(log, encoding="utf-8", errors="replace").read().splitlines()[-a.n:]))
+    print("\n".join(ticket_log(a).splitlines()[-a.n:]))
 
 
 def cmd_stop(a):
-    root = project_root(a.dir)
-    with state(root, write=False) as st:
+    run = pick_run(a, (a.slug,))
+    with state(run, write=False) as st:
         t = ticket_of(st, a.slug)
     if not ticket_alive(t):
         die(f"{a.slug} is not running")
     os.kill(t["pid"], signal.SIGTERM)
-    print(f"sent stop to {a.slug} (pid {t['pid']})")
+    print(f"sent stop to {a.slug} (pid {t['pid']}, run {run.id})")
 
 
 def cmd_profiles(_a):
@@ -1042,8 +1238,9 @@ def cmd_ledger(a):
         die("--score 1..10 is required")
     entry = {"at": iso(), "score": a.score, "note": a.note, "type": a.type, "size": a.size}
     if a.slug:
-        root = project_root(a.dir)
-        with state(root, write=True) as st:
+        run = pick_run(a, (a.slug,))
+        root = run.root
+        with state(run, write=True) as st:
             t = ticket_of(st, a.slug)
             t["score"] = a.score
             t["scoreNote"] = a.note
@@ -1082,15 +1279,14 @@ def snapshot_all():
     conf = config()
     projects = []
     for root in live_projects():
-        path = os.path.join(root, ".crew", "state.json")
-        try:
-            st = json.load(open(path))
-        except (OSError, json.JSONDecodeError):
-            continue
-        for t in st.get("tickets", {}).values():
-            if t.get("status") in ACTIVE and not ticket_alive(t):
-                t["status"] = "orphan"
-        projects.append(st)
+        runs = list_runs(root)
+        shown = [x for x in runs if run_open(x[1])] or runs[:1]   # open runs, else the last one
+        for run, st in shown:
+            for t in st.get("tickets", {}).values():
+                if t.get("status") in ACTIVE and not ticket_alive(t):
+                    t["status"] = "orphan"
+            st["run"] = run.id
+            projects.append(st)
     return {"now": iso(), "workHours": in_work_hours(conf), "slots": slots_usage(conf), "projects": projects}
 
 
@@ -1118,9 +1314,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps(snapshot_all(), ensure_ascii=False))
         if u.path == "/api/log":
             root, slug = q.get("root", [""])[0], q.get("slug", [""])[0]
-            if root not in live_projects(30) or not re.fullmatch(r"[a-z0-9._-]+", slug):
+            rid = q.get("run", [LEGACY])[0] or LEGACY
+            if (root not in live_projects(30) or not re.fullmatch(r"[a-z0-9._-]+", slug)
+                    or not re.fullmatch(r"[A-Za-z0-9._-]+", rid)):
                 return self.send('{"error":"bad request"}', code=400)
-            log = os.path.join(root, ".crew", "logs", slug + ".log")
+            log = Run(root, rid).path("logs", slug + ".log")
             n = min(int(q.get("n", ["80"])[0]), 1000)
             text = open(log, encoding="utf-8", errors="replace").read().splitlines()[-n:] if os.path.exists(log) else []
             return self.send("\n".join(text), "text/plain")
@@ -1180,6 +1378,8 @@ def cmd_dash(a):
 def main():
     ap = argparse.ArgumentParser(prog="crew", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", help="project directory (default: walk up from cwd)")
+    ap.add_argument("--run", help="run id from `crew init` (default: $CREW_RUN, the run holding the slug, "
+                                  "or the only open run)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("run")
@@ -1193,6 +1393,7 @@ def main():
     p.add_argument("--of", help="for --kind review: the ticket under review")
     p.add_argument("--repair", action="store_true", help="same ticket again: keep its snapshot, resume session")
     p.add_argument("--account", help="account name for the engine")
+    p.add_argument("--zone", help="comma-separated paths/globs the ticket may touch (shown to other runs)")
     p.set_defaults(fn=cmd_run)
 
     p = sub.add_parser("wait")
@@ -1219,7 +1420,10 @@ def main():
 
     p = sub.add_parser("status")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--all", action="store_true", help="every run in the project, with zones")
     p.set_defaults(fn=cmd_status)
+
+    sub.add_parser("close", help="mark the run finished so it no longer counts as open").set_defaults(fn=cmd_close)
 
     p = sub.add_parser("diff")
     p.add_argument("slug")
@@ -1259,6 +1463,10 @@ def main():
     p.add_argument("--minutes", type=float)
     p.set_defaults(fn=cmd_ledger)
 
+    for name, p in sub.choices.items():
+        if name not in ("init", "doctor", "profiles", "slots", "dash"):
+            # Also accepted after the subcommand; SUPPRESS keeps a top-level --run from being reset.
+            p.add_argument("--run", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     a = ap.parse_args()
     a.fn(a)
 

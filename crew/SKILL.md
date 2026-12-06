@@ -33,26 +33,34 @@ You are the **orchestrator and reviewer**, never the executor:
 
 ## Flow
 
+0. **Check what is already in flight** (every time, before planning — other chat sessions may be orchestrating in the same project right now):
+   - `crew --dir "$PWD" status --all` → other runs, their live tickets and file zones;
+   - `git status --short` → uncommitted work that is not yours;
+   - `pgrep -af 'codex exec|agy |opencode run'` and keep the ones whose cwd is this project (`readlink /proc/<pid>/cwd`) → executors started by hand, outside crew.
+
+   Your zones overlap any of these → narrow your tickets or wait for them; never launch over someone else's zone. Tell the user in one line what is running beside you.
 1. **Doctor** (once per session): `crew doctor` → which profiles are usable. Profile missing → do not plan on it.
 2. **Read the ledger** (`~/.config/crew/ledger.md`: table + Notes) before routing.
 3. **Plan** tickets. For each: slug `NN-name`, type (`logic`, `tests`, `refactor`, `markup`, `debug`, `script`, `docs`, …), size S/M/L, file zone, profile, cross-review yes/no. Zones of parallel tickets never overlap; dependent tickets go in later waves. Post the plan as a short table and start — wait for «ok» only when the user asked for it or something is genuinely ambiguous.
-4. **Start the run**: `crew init "<task>"`, `crew dash` → open the URL in the browser pane (Claude Code: `preview_start` with the URL) and give it to the user once.
-5. **Write prompts** from `prompts/executor.md` into the scratchpad (not the repo): English, self-contained (the executor has no chat context), exact paths and commands, `## Steps` as a numbered list (crew turns it into the progress bar), `{{CREW}}` = absolute path of `bin/crew`, `{{SLUG}}` = the slug.
+4. **Start the run**: `crew init "<task>"` → it prints a run id; pass `--run <id>` to **every** later crew command of this run (several runs can be open in one project; without `--run` crew uses the run that holds the slug or the only open run, and stops with a list when that is ambiguous). If `init` lists other open runs, keep clear of their zones. `crew dash` → open the URL in the browser pane (Claude Code: `preview_start` with the URL) and give it to the user once.
+5. **Write prompts** from `prompts/executor.md` into the scratchpad (not the repo): English, self-contained (the executor has no chat context), exact paths and commands, `## Steps` as a numbered list (crew turns it into the progress bar), `{{CREW}}` = absolute path of `bin/crew`, `{{SLUG}}` = the slug, `{{RUN}}` = the run id from `crew init`.
 6. **Launch** each ticket as its own background job — Claude Code: one `Bash` call with `run_in_background: true` per ticket, several in one message for a wave; never `&`-pack several into one call:
 
    ```bash
-   crew --dir "$PWD" run <profile> /abs/prompt.md --slug 01-api --title "…" --type logic --size M
+   crew --dir "$PWD" --run <id> run <profile> /abs/prompt.md --slug 01-api --title "…" --type logic --size M --zone 'src/api/**,src/shared/types.ts'
    ```
 
+   `--zone` = the ticket's file zone from the plan; other runs see it in `status --all` and get a warning on overlap.
+
    Launch the whole wave at once: crew queues tickets above the engine's parallel limit itself (Softoria: 3 in working hours, 5 otherwise; see `crew slots`). Do not poll — the job's exit is your signal; its output already contains status, `diff --stat` and the RESULT block.
-7. **Review** each finished ticket (below), then `crew set <slug> done` or a repair:
+7. **Review** each finished ticket (below), then `crew --run <id> set <slug> done` or a repair:
 
    ```bash
-   crew --dir "$PWD" run <profile> /abs/repair.md --slug 01-api --repair   # same snapshot, resumes the session when the engine can
+   crew --dir "$PWD" --run <id> run <profile> /abs/repair.md --slug 01-api --repair   # same snapshot, resumes the session when the engine can
    ```
 
 8. **Score** every executor ticket and every cross-review in the ledger (below).
-9. **Report**: what was done, per-ticket profile and score, what is left. Do not commit unless the user asked.
+9. **Report**: what was done, per-ticket profile and score, what is left. Do not commit unless the user asked. Then `crew --run <id> close`, so the run stops counting as open for other orchestrators.
 
 ## Routing
 
@@ -132,6 +140,8 @@ Score the executor on the original task, effort included in the profile:
 
 ## Commands
 
-`crew status` · `crew wait [slug ...] [--timeout MIN] [--any]` · `crew log <slug> [-n 80]` · `crew result <slug>` · `crew diff <slug> [--stat]` · `crew stop <slug>` · `crew set <slug> review|repair|done|failed|blocked [--note]` · `crew slots` · `crew profiles` · `crew dash [--stop]`. `--dir <project>` goes before the subcommand. `crew wait` blocks until running tickets finish (default timeout 9 min; exits `0` all OK, `1` something failed, `3` timeout with tickets still running).
+`crew status [--all]` · `crew close` · `crew wait [slug ...] [--timeout MIN] [--any]` · `crew log <slug> [-n 80]` · `crew result <slug>` · `crew diff <slug> [--stat]` · `crew stop <slug>` · `crew set <slug> review|repair|done|failed|blocked [--note]` · `crew slots` · `crew profiles` · `crew dash [--stop]`. `--dir <project>` goes before the subcommand; `--run <id>` goes before or after it (executors inherit `$CREW_RUN`, so their `crew tick` lands in the right run). `crew wait` blocks until running tickets finish (default timeout 9 min; exits `0` all OK, `1` something failed, `3` timeout with tickets still running).
+
+**Stopping things.** Stop a ticket with `crew stop <slug>` or `kill <pid>` of a concrete process you looked up. Never `pkill -f '<pattern>'` from the orchestrator's shell: the pattern also matches that shell's own command line (and other sessions' executors), so it kills your own command — or someone else's work — mid-way.
 
 New model or effort → add a profile to `~/.config/crew/config.toml`. New engine → `engines/<name>/` (or `~/.config/crew/engines/<name>/`), see `engines/README.md`.

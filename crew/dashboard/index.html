@@ -143,7 +143,7 @@ function card(p, k) {
   const cur = steps.find((s) => !s.done);
   const elapsed = k.startedAt ? (k.endedAt ? (Date.parse(k.endedAt) - Date.parse(k.startedAt)) / 1000 : ago(k.startedAt)) : null;
   const quiet = live && k.lastOutputAt ? ago(k.lastOutputAt) : null;
-  const key = p.project + "|" + k.slug;
+  const key = runKey(p) + "|" + k.slug;
   const kind = k.kind === "review" ? `<span class="kind">${t().reviewOf} ${esc(k.of || "")}</span>` : "";
   const meta = [
     elapsed != null ? `⏱ ${dur(elapsed)}` : "",
@@ -152,6 +152,7 @@ function card(p, k) {
     k.type ? esc(k.type) + (k.size ? " · " + esc(k.size) : "") : "",
     quiet != null && quiet > 120 ? `<span class="warn">${t().quiet} ${dur(quiet)}</span>` : "",
     k.score != null ? `${t().score}: <span class="score ${scoreClass(k.score)}">${k.score}/10</span>` : "",
+    k.zone && k.zone.length ? `<span class="mono">${esc(k.zone.join(", "))}</span>` : "",
   ].filter(Boolean).map((m) => `<span>${m}</span>`).join("");
   return `<div class="card" style="--c: var(--${esc(k.status)})">
     <div class="row"><span class="slug mono">${esc(k.slug)}</span>${kind}<span class="chip">${esc(t().st[k.status] || k.status)}</span></div>
@@ -165,7 +166,7 @@ function card(p, k) {
     ${k.scoreNote ? `<div class="note">★ ${esc(k.scoreNote)}</div>` : ""}
     ${steps.length ? `<details data-steps="${esc(key)}" ${openSteps.has(key) ? "open" : ""}><summary>${t().steps}</summary>
       <ol class="steps">${steps.map((s) => `<li value="${s.n}" class="${s.done ? "done" : ""}">${esc(s.text)}${s.note ? " — <i>" + esc(s.note) + "</i>" : ""}</li>`).join("")}</ol></details>` : ""}
-    <details data-log="${esc(key)}" data-root="${esc(p.project)}" data-slug="${esc(k.slug)}" ${openLogs.has(key) ? "open" : ""}>
+    <details data-log="${esc(key)}" data-root="${esc(p.project)}" data-run="${esc(p.run || "")}" data-slug="${esc(k.slug)}" ${openLogs.has(key) ? "open" : ""}>
       <summary>${t().log}</summary><pre class="log" id="log-${esc(key)}">…</pre></details>
   </div>`;
 }
@@ -178,7 +179,9 @@ const ticketPct = (k) => {
 };
 // The task's colour is its "worst" live status: something running beats review beats done.
 const taskStatus = (ks) => ks.map((k) => k.status).sort((a, b) => (ORDER[a] ?? 9) - (ORDER[b] ?? 9))[0] || "queued";
-const taskId = (p) => encodeURIComponent(p.project);
+// One entry per crew run: several orchestrators can run in the same project at once.
+const runKey = (p) => p.project + "#" + (p.run || "");
+const taskId = (p) => encodeURIComponent(runKey(p));
 const current = () => decodeURIComponent((location.hash.match(/^#task=(.+)$/) || [])[1] || "");
 
 function countsLine(ks) {
@@ -197,7 +200,7 @@ function renderOverview(ps) {
     const live = ["running", "stalled", "queued", "repair"].includes(st);
     return `<a class="task" href="#task=${taskId(p)}" style="--c: var(--${esc(st)})">
       <div class="row"><span class="name">${esc(p.title)}</span><span class="chip">${esc(t().st[st] || st)}</span></div>
-      <div class="mini"><span class="mono">${esc(p.name)}</span>${engines}</div>
+      <div class="mini"><span class="mono">${esc(p.name)}${p.run ? " · " + esc(p.run) : ""}</span>${engines}</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="mini"><span>${pct}%</span><span>${countsLine(ks)}</span>
         <span>${live ? t().updated + " " + dur(ago(p.updatedAt)) + " " + t().ago : p.updatedAt.slice(0, 16).replace("T", " ")}</span></div>
@@ -209,13 +212,13 @@ function renderTickets() {
   if (!data) return;
   const ps = data.projects.filter((p) => Object.keys(p.tickets || {}).length);
   if (!ps.length) { $("main").innerHTML = `<div class="empty">${esc(t().none)}</div>`; return; }
-  const p = ps.find((x) => x.project === current());
+  const p = ps.find((x) => runKey(x) === current());
   if (!p) return renderOverview(ps);
   const ks = Object.values(p.tickets).sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.slug.localeCompare(b.slug));
   const ev = (p.events || []).slice(-6).reverse().map((e) => `${e.at.slice(11, 16)} ${esc(e.text)}`).join(" · ");
   $("main").innerHTML = `<button class="back" id="back">← ${t().allTasks}</button>
     <section class="project"><h2>${esc(p.title)}</h2>
-    <div class="sub"><span class="mono">${esc(p.project)}</span> · ${countsLine(ks)} · ${t().updated} ${p.updatedAt.slice(11, 19)}</div>
+    <div class="sub"><span class="mono">${esc(p.project)}${p.run ? " · run " + esc(p.run) : ""}</span> · ${countsLine(ks)} · ${t().updated} ${p.updatedAt.slice(11, 19)}</div>
     <div class="grid">${ks.map((k) => card(p, k)).join("")}</div>
     ${ev ? `<div class="events">${t().events}: ${ev}</div>` : ""}</section>`;
   $("back").onclick = () => { location.hash = ""; };
@@ -232,7 +235,7 @@ async function loadLog(d) {
   const key = d.dataset.log, pre = d.querySelector("pre");
   if (logCache[key]) pre.textContent = logCache[key];
   try {
-    const r = await fetch(`/api/log?root=${encodeURIComponent(d.dataset.root)}&slug=${encodeURIComponent(d.dataset.slug)}&n=120`);
+    const r = await fetch(`/api/log?root=${encodeURIComponent(d.dataset.root)}&run=${encodeURIComponent(d.dataset.run)}&slug=${encodeURIComponent(d.dataset.slug)}&n=120`);
     const text = await r.text();
     const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
     logCache[key] = text || "(empty)";
