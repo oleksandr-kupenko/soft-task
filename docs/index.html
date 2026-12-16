@@ -170,7 +170,7 @@
         <tr><th>Тип</th><td>Skill для AI-агента + CLI</td></tr>
         <tr><th>Середовища</th><td>Cursor, Claude Code, OpenCode, Codex</td></tr>
         <tr><th>Виконавець</th><td>Softoria-HD</td></tr>
-        <tr><th>Зір (vision)</th><td>Softoria-SD</td></tr>
+        <tr><th>Зір (vision)</th><td>Softoria-HD</td></tr>
         <tr><th>Вимоги</th><td>Node 18+, OpenCode, Python 3, VPN</td></tr>
         <tr><th>Основа</th><td>Autopilot (nick-vels)</td></tr>
         <tr><th>Ліцензія</th><td>MIT</td></tr>
@@ -228,7 +228,7 @@
       <tr><td>Рев’юер</td><td>Softoria-HD або <a href="#config">субагент середовища</a></td><td>Перевіряє код після тікета і всю гілку наприкінці.</td></tr>
       <tr><td>Приймальник</td><td>Softoria-HD або субагент середовища</td><td>Наприкінці перевіряє результат тільки за вашим текстом задачі (<a href="#gates">G4</a>).</td></tr>
       <tr><td>Допоміжний агент</td><td>Softoria-HD або субагент середовища</td><td>Не пише код проєкту. Вивчає репо, перевіряє специфікацію (<a href="#gates">G2</a>), пише ADR і пам’ять проєкту.</td></tr>
-      <tr><td>Зір (vision)</td><td>Softoria-SD</td><td>Описує макети текстом. Перевіряє скріншоти UI.</td></tr>
+      <tr><td>Зір (vision)</td><td>Softoria-HD</td><td>Описує макети текстом. Перевіряє скріншоти UI.</td></tr>
     </table>
 
     <figure class="thumb">
@@ -371,7 +371,7 @@ npx github:oleksandr-kupenko/soft-task doctor</code></pre>
     "reviewer":   "softoria-hd",
     "acceptance": "softoria-hd",
     "helper":     "softoria-hd",
-    "vision":     "softoria-sd"
+    "vision":     "softoria-hd"
   }
 }</code></pre>
     <table class="wiki">
@@ -380,7 +380,7 @@ npx github:oleksandr-kupenko/soft-task doctor</code></pre>
       <tr><td><code>engines.reviewer</code></td><td><code>softoria-hd</code> | <code>harness</code></td><td>Хто робить рев’ю.</td></tr>
       <tr><td><code>engines.acceptance</code></td><td><code>softoria-hd</code> | <code>harness</code></td><td>Хто робить фінальне приймання (G4).</td></tr>
       <tr><td><code>engines.helper</code></td><td><code>softoria-hd</code> | <code>harness</code></td><td>Хто виконує допоміжні задачі: вивчення репо, перевірка G2, ADR, пам’ять.</td></tr>
-      <tr><td><code>engines.vision</code></td><td><code>softoria-sd</code></td><td>Хто працює із зображеннями.</td></tr>
+      <tr><td><code>engines.vision</code></td><td><code>softoria-hd</code></td><td>Хто працює із зображеннями.</td></tr>
     </table>
     <p>
       <code>harness</code> — новий субагент вашого середовища: у Cursor — Task, у Claude Code — Agent, у Codex — ізольований агент.

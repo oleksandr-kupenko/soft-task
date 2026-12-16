@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Ask Softoria-SD (vision agent) about one image. Text-only stdout for the orchestrator.
+# Ask Softoria-HD about one image. Text-only stdout for the orchestrator.
 #
 # usage: see.sh <image-path> "<question>" [workdir]
 #
-# Requires: opencode, vision agent in opencode.json (soft-task install configures it),
+# Requires: opencode with the softoria provider (Softoria-HD with "image" input),
 #           Softoria API reachable (corporate VPN).
 #
-# The image MUST be passed with -f/--file. Paths inside the prompt alone do not work
-# with `opencode run` (single-turn; tool-calls never complete).
+# The image is attached with -f/--file: this agent has no tools, so it cannot open a path.
 set -euo pipefail
 
 image=${1:?image path required}
@@ -27,7 +26,10 @@ esac
 
 cd "$workdir" || exit 2
 
-# --pure: disable plugins. --agent vision: tools disabled, steps:1 (see opencode pack).
-# -- before the prompt: -f is an array flag in yargs.
-exec opencode run --auto --standalone --pure --agent vision \
+# The agent is defined inline, so nothing is needed in the global opencode.json: every
+# tool is off, the model can only answer from the image. Do not add "steps": 1 — the
+# answer comes back empty. -- before the prompt keeps it from being parsed as a flag.
+export OPENCODE_CONFIG_CONTENT='{"agent":{"soft-task-vision":{"model":"softoria/Softoria-HD","mode":"primary","tools":{"*":false},"permission":{"*":"deny"}}}}'
+
+exec opencode run --standalone --agent soft-task-vision -m softoria/Softoria-HD \
   -f "$abs" -- "$question"

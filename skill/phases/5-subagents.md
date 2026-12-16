@@ -16,9 +16,9 @@ Read `.soft-task/config.json`. Defaults:
 |---|---|
 | Executor | Softoria-HD via `engines/softoria-hd/run.sh` |
 | Reviewer | Softoria-HD (same), unless `engines.reviewer` is `harness` |
-| Vision | Softoria-SD via `engines/vision/see.sh` |
+| Vision | Softoria-HD via `engines/vision/see.sh` |
 
-Softoria-HD is **text only**. It never gets a task whose acceptance needs looking at an image. Visual work is split: vision writes a text spec → Softoria builds → vision checks screenshots.
+Softoria-HD **reads images itself** (its read tool opens them by path). Visual work still has three steps: vision writes a spec → Softoria builds → a fresh vision run, not the builder, checks screenshots.
 
 The ticket field `Модель` / `Model` is ignored when the executor is Softoria-HD. The `Агент` / `Agent` field is not: it is what the dashboard shows. When the actual executor differs from it, launch with `st.py ticket NN start --agent "<name>"`.
 
@@ -96,7 +96,7 @@ The gateway sometimes returns 502 for minutes. This is not a VPN problem and not
 
 Mark `**Visual:** yes` (or `**Визуал:** да`) in Phase 4 when acceptance includes how it looks. Three steps:
 
-1. **Visual spec — before Softoria starts.** Run vision on the design images named by the ticket; write `.soft-task/<dir>/visual/NN.md` (layout top to bottom, spacing, reuse, tokens, states, texts). Words only — no "see the image". Attach by path to the Softoria prompt.
+1. **Visual spec — before Softoria starts.** Run vision on the design images named by the ticket; write `.soft-task/<dir>/visual/NN.md` (layout top to bottom, spacing, reuse, tokens, states, texts). Attach it and the design images by path to the Softoria prompt.
 2. **Build.** Softoria builds from the ticket and the visual spec.
 3. **Visual acceptance — after the commit.** Screenshot via `engines/playwright/shot.mjs` (or the project's visual-check skill), then `engines/vision/see.sh` with the acceptance list. Returns a **text fix list**. Empty → done. Else resume Softoria with the list — **at most two rounds**. Still failing → orchestrator may ask a harness vision-capable agent to fix remaining markup/SCSS inside the zone, and says so in one line. Never loop a third time.
 

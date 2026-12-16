@@ -7,11 +7,10 @@
     "reviewer": "softoria-hd",
     "acceptance": "softoria-hd",
     "helper": "softoria-hd",
-    "vision": "softoria-sd"
+    "vision": "softoria-hd"
   },
   "softoria": {
     "model": "softoria/Softoria-HD#max",
-    "visionAgent": "vision",
     "vpnRequired": true,
     "maxInFlight": 3
   },

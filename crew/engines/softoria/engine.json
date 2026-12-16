@@ -49,6 +49,6 @@
   },
   "notes": [
     "Needs the corporate VPN. Slow (tens of minutes per ticket); limits follow [schedule].",
-    "Text-only: it reads screenshots through the see-image skill's vision agent."
+    "Reads images itself: give it the screenshot path."
   ]
 }

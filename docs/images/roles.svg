@@ -24,7 +24,7 @@
   <text x="366" y="304" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#4A5568">or harness subagent</text>
   <rect x="620" y="220" width="240" height="100" rx="10" fill="#EDF2F7" stroke="#4A5568" stroke-width="2"/>
   <text x="636" y="258" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#1A365D">Vision</text>
-  <text x="636" y="282" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#4A5568">Softoria-SD · see.sh</text>
+  <text x="636" y="282" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#4A5568">Softoria-HD · see.sh</text>
   <text x="636" y="304" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#4A5568">specs &amp; screenshot QA</text>
   <path d="M190 170 V210" stroke="#2B6CB0" stroke-width="2" fill="none" marker-end="url(#m)"/>
   <path d="M570 170 V210" stroke="#2B6CB0" stroke-width="2" fill="none" marker-end="url(#m)"/>

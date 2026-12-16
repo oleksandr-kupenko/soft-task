@@ -61,4 +61,4 @@ Open `http://127.0.0.1:<port>/dashboard.html` in the browser pane or with `xdg-o
 <skillRoot>/engines/vision/see.sh /abs/path/image.png "<question>"
 ```
 
-Cursor vision subagent is a fallback only when Softoria-SD is unavailable.
+Cursor vision subagent is a fallback only when Softoria-HD is unavailable.

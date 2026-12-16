@@ -69,7 +69,7 @@ No fixed table — the ledger decides over time. Defaults until it has data:
 - Hard or subtle tasks (debugging, architecture, cross-cutting changes) → codex or agy; fast turnaround → agy.
 - Ledger rows with n < 3 for a type → alternate between candidate profiles to gather data; once a profile leads clearly, prefer it.
 - Engines marked «not trusted with secrets» by `crew doctor` never get `!secret` work.
-- Visual QA: Softoria is text-only (uses the see-image vision agent); agy/codex can read images themselves.
+- Visual QA: every engine (Softoria, agy, codex) reads images itself — give it the screenshot path.
 
 ### Accounts
 

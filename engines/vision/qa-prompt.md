@@ -5,7 +5,7 @@ Use with `see.sh <image> "<prompt>"`.
 ## Visual spec (before build)
 
 ```
-Describe this UI design for a text-only implementer.
+Describe this UI design for an implementer.
 Top to bottom: blocks, layout, spacing guesses, reusable components, colours/tokens, states, visible texts.
 Copy any exact sizes, gaps, fonts, hex colours you can read.
 Do not say "see the image". Words only. No markdown fences around the whole answer.

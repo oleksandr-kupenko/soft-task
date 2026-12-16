@@ -320,8 +320,6 @@ def engine_label(engine, cfg):
     (the session picks the model, so the ticket itself must name it)."""
     if not engine or engine == "harness":
         return None
-    if engine == "softoria-sd":
-        return "Softoria-SD"
     if engine.startswith("softoria"):
         m = (cfg.get("softoria") or {}).get("model") or "Softoria-HD"
         name, _, eff = m.split("/")[-1].partition("#")

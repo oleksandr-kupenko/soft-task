@@ -10,9 +10,9 @@ Read once in preflight, with `adapters/<harness>.md`. **Every agent launch in ev
 | **reviewer** | `engines.reviewer` | `softoria-hd` | point review, re-review of a repair, whole-branch review (`phases/6-review.md`) | `max` |
 | **acceptance** | `engines.acceptance` | `softoria-hd` | the blind checker, gate G4 (`phases/8-final.md` §1) | `max` |
 | **helper** | `engines.helper` | `softoria-hd` | agents that write no project code: repo exploration → `notes.md` and the G2 coverage reader (`phases/3-spec.md`); ADR and memory agents (`phases/9-memory.md`); git-history digest (`phases/0-memory.md`) | `high` |
-| **vision** | `engines.vision` | `softoria-sd` | design specs and screenshot QA via `engines/vision/see.sh` | — |
+| **vision** | `engines.vision` | `softoria-hd` | design specs and screenshot QA via `engines/vision/see.sh` | — |
 
-Values: `softoria-hd` or `harness`. `vision` takes only `softoria-sd`.
+Values: `softoria-hd` or `harness`. `vision` takes only `softoria-hd` (an old `softoria-sd` in a project config means the same: `see.sh` always runs Softoria-HD).
 
 - **`softoria-hd`** — a fresh `opencode run --standalone` through `<skillRoot>/engines/softoria-hd/run.sh`. Same shape as an executor: its own background shell, the wait contract in `phases/5-wait.md`.
 - **`harness`** — a fresh isolated subagent of this session, through the call in `adapters/<harness>.md` («Subagent»). Never yourself, never a subagent kept alive from an earlier launch.
@@ -46,7 +46,7 @@ Values: `softoria-hd` or `harness`. `vision` takes only `softoria-sd`.
 
    Anything else → `git restore --worktree -- <paths>` (delete new untracked files), one line in `st.py add concerns`, and use the answer anyway — the finding stands, the stray edit does not.
 
-5. **Acceptance works in a clone**, as its brief says, so its working tree stays clean by construction. Softoria-HD is text-only: when the brief has a UI, add to its prompt the paths to `<skillRoot>/engines/playwright/shot.mjs` and `<skillRoot>/engines/vision/see.sh` and tell it to judge screens through them, not by reading markup.
+5. **Acceptance works in a clone**, as its brief says, so its working tree stays clean by construction. When the brief has a UI, add to its prompt the paths to `<skillRoot>/engines/playwright/shot.mjs` and `<skillRoot>/engines/vision/see.sh` and tell it to judge screens by looking at the screenshots (its own read tool or `see.sh`), not by reading markup.
 
 ## Parallel launches
 

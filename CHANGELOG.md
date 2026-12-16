@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Vision moved to Softoria-HD** (it reads images now). `see.sh` defines its tool-less agent inline and no longer uses `--pure`, which opencode v2 removed; the global `vision` agent, the `see-image` skill copy and Softoria-SD are gone from the installer.
 - Dashboard restyled (Netlify-like palette, flat cards, soft hero block); Russian UI language removed, Ukrainian fully translated, EN and UK remain.
 - Per-ticket agent: ticket header `**Агент:**` / `**Agent:**`, filled from `config.json` when missing; `st.py ticket NN start|review --agent "…"` overrides it. Shown on the dashboard bars and in the hero line.
 - Transparent logo mark, text wordmark in the dashboard header, new favicon, dashboard screenshot on the site and in the README.

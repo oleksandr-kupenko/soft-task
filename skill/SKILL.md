@@ -25,7 +25,7 @@ soft-task takes a **task or a brief** and delivers working code **in one dialogu
 | **Reviewer** | Softoria-HD (same engine), or the harness subagent | `engines.reviewer`: `softoria-hd` \| `harness` |
 | **Acceptance** (blind checker, G4) | Softoria-HD | `engines.acceptance`: `softoria-hd` \| `harness` |
 | **Helper** (exploration, G2 reader, ADR, memory) | Softoria-HD | `engines.helper`: `softoria-hd` \| `harness` |
-| **Vision** | Softoria-SD via `engines/vision/see.sh` | `engines.vision` |
+| **Vision** | Softoria-HD via `engines/vision/see.sh` | `engines.vision` |
 
 **Every agent you launch goes through `phases/engines.md`** — it maps each role to its engine and says how to launch, read and check it. The orchestrator never does a role's work itself. Read `adapters/<harness>.md` once in preflight for how *this* session runs background shells, waits, and opens the dashboard. Read `phases/5-subagents.md` for how tickets are launched.
 

@@ -19,7 +19,7 @@ flowchart LR
   User --> Orchestrator
   Orchestrator -->|ticket prompt| Executor[Softoria-HD]
   Orchestrator -->|review prompt| Reviewer[Softoria-HD or harness]
-  Orchestrator -->|screenshot| Vision[Softoria-SD]
+  Orchestrator -->|screenshot| Vision[Softoria-HD]
   Executor --> Repo[(git tree)]
 ```
 
@@ -29,7 +29,7 @@ flowchart LR
 |---|---|
 | Vibecoding loses requirements by the third rewrite | Numbered **manifest** + gates G1–G4 against *your* words |
 | Long agent sessions rot context | **One ticket → one fresh Softoria-HD process** |
-| Company tools are Softoria, not Claude | Default executor / reviewer / vision = Softoria HD & SD |
+| Company tools are Softoria, not Claude | Default executor / reviewer / vision = Softoria-HD |
 | Real work is large tasks in existing repos | **`task` depth**: T1–T2, no scaffolding/ADR unless asked |
 | Everyone uses a different agent | Orchestrator = OpenCode, Cursor, Claude Code, or Codex |
 
@@ -53,7 +53,7 @@ Later, from any machine:
 npx github:oleksandr-kupenko/soft-task install --harness all --yes
 ```
 
-`--yes` merges the Softoria provider + vision agent into `~/.config/opencode/opencode.json` with `apiKey: "{env:SOFTORIA_API_KEY}"`. Existing keys are never read or copied.
+`--yes` merges the Softoria provider into `~/.config/opencode/opencode.json` with `apiKey: "{env:SOFTORIA_API_KEY}"`. Existing keys are never read or copied.
 
 ## Run a task
 
@@ -88,7 +88,7 @@ soft-task/
   skill/                     orchestrator skill (SKILL.md + phases + adapters)
   engines/
     softoria-hd/             run.sh · diff.sh
-    vision/                  see.sh (Softoria-SD)
+    vision/                  see.sh (Softoria-HD)
     playwright/              shot.mjs
     testing/                 detect-stack.sh · http-smoke.sh
   opencode/                  provider fragment + /soft-task command
@@ -104,7 +104,7 @@ Per project, soft-task writes `.soft-task/` (committed): brief, manifest, spec, 
 3. **Reviewer** — Softoria-HD by default; set `engines.reviewer: "harness"` to use the host agent’s subagent.  
 4. **Acceptance** — the blind checker (G4); `engines.acceptance`, same values.  
 5. **Helper** — agents that write no project code (repo exploration, G2 reader, ADR, memory); `engines.helper`, same values.  
-6. **Vision** — Softoria-SD through `engines/vision/see.sh` for design specs and screenshot QA.
+6. **Vision** — Softoria-HD through `engines/vision/see.sh` for design specs and screenshot QA.
 
 Every agent launch is routed by role in `skill/phases/engines.md`; the orchestrator never does a role's work itself. Harness details: `skill/adapters/{opencode,cursor,claude-code,codex}.md`.
 
@@ -119,7 +119,7 @@ Every agent launch is routed by role in `skill/phases/engines.md`; the orchestra
 
 **VPN or 502?** Softoria API needs the corporate VPN. `engines/softoria-hd/probe.sh` tells the two failures apart: no connection means VPN, an HTTP 5xx/429 means the Softoria gateway itself. On a gateway error `run.sh` retries up to 3 times (30/90/180 s) and resumes the **same session**. If the gateway is still down, the orchestrator pauses the tickets and starts `wait-softoria.sh` as a tracked background job. Its exit wakes the orchestrator, which then resumes every paused ticket by session. `soft-task doctor` runs the same probe.
 
-**No vision?** Softoria-HD is text-only. Visual tickets always go through Softoria-SD (`see.sh`). Backend-only tasks skip vision.
+**Vision?** Softoria-HD reads images itself. Screenshot QA goes through `see.sh`, a separate tool-less Softoria-HD run. Backend-only tasks skip vision.
 
 **Backend (.NET / PHP)?** Use `task` depth. Stack detector picks `dotnet test` / Pest / PHPUnit. Add `smoke.urls` for G4 HTTP checks.
 

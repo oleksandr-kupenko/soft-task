@@ -65,7 +65,7 @@ Usage:
   soft-task help
 
 Environment:
-  SOFTORIA_API_KEY   Softoria API key (never printed). Required for Softoria-HD/SD.
+  SOFTORIA_API_KEY   Softoria API key (never printed). Required for Softoria-HD.
   SOFT_TASK_ROOT     Set by install to this package root.
 `);
 }
@@ -155,6 +155,11 @@ function deepMerge(a, b) {
   return b;
 }
 
+function hdReadsImages(cfg) {
+  const hd = cfg.provider?.softoria?.models?.["Softoria-HD"];
+  return Boolean(hd?.modalities?.input?.includes("image"));
+}
+
 function mergeOpencodeConfig(yes) {
   const cfgPath = join(HOME, ".config", "opencode", "opencode.json");
   const fragment = JSON.parse(
@@ -172,16 +177,18 @@ function mergeOpencodeConfig(yes) {
   }
 
   const hasSoftoria = current.provider && current.provider.softoria;
-  const hasVision = current.agent && current.agent.vision;
 
-  if (hasSoftoria && hasVision) {
-    console.log("  opencode.json already has softoria provider + vision agent — left untouched");
+  if (hasSoftoria) {
+    console.log("  opencode.json already has softoria provider — left untouched");
+    if (!hdReadsImages(current)) {
+      console.log('  note: add "image" to Softoria-HD modalities.input — soft-task shows it screenshots');
+    }
     return;
   }
 
   if (!yes) {
     console.log(`
-  About to merge Softoria provider + vision agent into:
+  About to merge Softoria provider into:
     ${cfgPath}
   apiKey will be "{env:SOFTORIA_API_KEY}" — your existing keys are never read or copied.
   Re-run with --yes to apply, or merge opencode/provider.fragment.json yourself.
@@ -202,7 +209,7 @@ function writeEnvHint() {
   if (!existsSync(hint)) {
     writeFileSync(
       hint,
-      `# Softoria API (HD + SD). Put the real value in your shell profile or a local .env — never commit it.
+      `# Softoria API. Put the real value in your shell profile or a local .env — never commit it.
 SOFTORIA_API_KEY=
 `,
       "utf8",
@@ -294,7 +301,7 @@ function cmdDoctor() {
     const v = spawnSync("opencode", ["--version"], { encoding: "utf8" });
     ok(`opencode: ${oc} (${(v.stdout || v.stderr || "").trim() || "?"})`);
   } else {
-    bad("opencode not found — required for Softoria-HD executor and Softoria-SD vision");
+    bad("opencode not found — required for Softoria-HD");
   }
 
   if (process.env.SOFTORIA_API_KEY) ok("SOFTORIA_API_KEY is set (value not shown)");
@@ -313,8 +320,8 @@ function cmdDoctor() {
       const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
       if (cfg.provider?.softoria) ok("opencode softoria provider present");
       else warn("opencode softoria provider missing — run: soft-task install --harness opencode --yes");
-      if (cfg.agent?.vision) ok("opencode vision agent present");
-      else warn("opencode vision agent missing — run install --yes");
+      if (hdReadsImages(cfg)) ok("Softoria-HD accepts images");
+      else warn('Softoria-HD has no "image" in modalities.input — visual checks will not work');
     } catch (e) {
       bad(`opencode.json parse error: ${e.message}`);
     }
