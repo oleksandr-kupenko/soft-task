@@ -1,7 +1,6 @@
 ---
 name: soft-task
 description: Task-first AI build framework — brief or ticket → requirements → tickets → Softoria-HD executors → review → acceptance, with a live dashboard. Works as orchestrator under OpenCode, Cursor, Claude Code, or Codex. Starts on /soft-task; a bare /soft-task resumes an interrupted run.
-disable-model-invocation: true
 argument-hint: "[full|semi|interview|manual] [strict|deep|task] <brief path | ticket text | what to build>"
 metadata:
   version: "0.1.4"

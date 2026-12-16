@@ -134,8 +134,8 @@ Score the executor on the original task, effort included in the profile:
 ## Harnesses
 
 - **Claude Code**: one `Bash` call with `run_in_background: true` per ticket, several in one message for a wave; the job's exit is the signal (do not poll). Open the dashboard with `preview_start(url)`.
-- **Cursor**: each `crew run` in its own `Shell` call with `block_until_ms: 0`, several in one message, then end the turn or call `AwaitShell`. Never use `&`, `nohup`, `disown` or `setsid` — Cursor loses track of the job and never wakes you.
-- **Codex & OpenCode** (no background notifications): start each ticket detached (`nohup <crew> --dir "$PWD" run … > /dev/null 2>&1 &`), then call `crew wait --timeout 9` again and again until it exits with something other than `3`; review each ticket as its summary arrives.
+- **Cursor**: each `crew --dir "$PWD" --run <id> run …` in its own `Shell` call with `block_until_ms: 0`, several in one message, then end the turn or call `AwaitShell`. Never use `&`, `nohup`, `disown` or `setsid` — Cursor loses track of the job and never wakes you.
+- **Codex & OpenCode** (no background notifications): start each ticket detached (`nohup <crew> --dir "$PWD" --run <id> run … > /dev/null 2>&1 &`), then call `<crew> --dir "$PWD" --run <id> wait --timeout 9` again and again until it exits with something other than `3` (`--run <id>` keeps commands bound to your run when several orchestrators share a project); review each ticket as its summary arrives.
 - **Codex sandbox**: executors cannot run inside Codex's `workspace-write` sandbox — opencode, codex and agy write their own state under `~` (logs, sessions, tokens) and need the network. A Codex orchestrator therefore needs full access (`codex --sandbox danger-full-access`, or approving each `crew run` to run outside the sandbox). If a launch fails with a read-only / permission / network error, stop and tell the user exactly that — the same «no silent substitution» rule; never retry the ticket on a different engine. crew itself tolerates a read-only `.git` and `~/.local/state/crew` (per-project slots).
 
 ## Commands
