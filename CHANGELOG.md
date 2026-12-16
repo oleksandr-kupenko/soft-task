@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs name the model behind Softoria-HD: DeepSeek V4.1 Flash 1214 (GLM 5.3 before). The crew engine `family` is now `deepseek`, so cross-review picks a different family correctly.
 - **Vision moved to Softoria-HD** (it reads images now). `see.sh` defines its tool-less agent inline and no longer uses `--pure`, which opencode v2 removed; the global `vision` agent, the `see-image` skill copy and Softoria-SD are gone from the installer.
 - Dashboard restyled (Netlify-like palette, flat cards, soft hero block); Russian UI language removed, Ukrainian fully translated, EN and UK remain.
 - Per-ticket agent: ticket header `**Агент:**` / `**Agent:**`, filled from `config.json` when missing; `st.py ticket NN start|review --agent "…"` overrides it. Shown on the dashboard bars and in the hero line.

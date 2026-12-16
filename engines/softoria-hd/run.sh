@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run one task on Softoria-HD (reasoning max) through opencode, headless.
+# Run one task on Softoria-HD (reasoning high) through opencode, headless.
 # Survives short gateway outages: retries in-process and resumes the same session.
 #
 # usage: run.sh <prompt-file> <title> [workdir] [variant] [session-id]
@@ -7,7 +7,7 @@
 #                "-" with a session-id sends the built-in "continue after outage" message
 #   title        opencode session title, also used for log/snapshot names
 #   workdir      repo to run in (default: current directory)
-#   variant      low | high | max (default: max)
+#   variant      low | high | max (default: high)
 #   session-id   continue this opencode session instead of starting a new one
 #                (take it from SOFTORIA_SESSION= in the previous log)
 #
@@ -33,7 +33,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 prompt_file=${1:?prompt file required}
 title=${2:?title required}
 workdir=${3:-$PWD}
-variant=${4:-max}
+variant=${4:-high}
 session=${5:-}
 retries=${SOFTORIA_RETRIES:-3}
 read -r -a backoff <<< "${SOFTORIA_BACKOFF:-30 90 180}"
@@ -115,18 +115,19 @@ status=error
 code=1
 while :; do
   start_ms=$(now_ms)
+  # opencode run waits for EOF on an open stdin, so every run gets /dev/null.
   if [ -n "$session" ]; then
     msg="$resume_msg"
     [ "$attempt" -eq 0 ] && [ "$prompt_file" != "-" ] && msg="$(cat "$prompt_file")"
     opencode run --auto --standalone \
       --model "softoria/Softoria-HD#$variant" \
       --session "$session" \
-      "$msg" > "$part" 2>&1
+      "$msg" < /dev/null > "$part" 2>&1
   else
     opencode run --auto --standalone \
       --model "softoria/Softoria-HD#$variant" \
       --title "$title" \
-      "$(cat "$prompt_file")" > "$part" 2>&1
+      "$(cat "$prompt_file")" < /dev/null > "$part" 2>&1
   fi
   code=$?
   cat "$part" >> "$log"

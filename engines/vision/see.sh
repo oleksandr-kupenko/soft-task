@@ -29,7 +29,8 @@ cd "$workdir" || exit 2
 # The agent is defined inline, so nothing is needed in the global opencode.json: every
 # tool is off, the model can only answer from the image. Do not add "steps": 1 — the
 # answer comes back empty. -- before the prompt keeps it from being parsed as a flag.
+# stdin is closed because opencode run waits for EOF on an open one.
 export OPENCODE_CONFIG_CONTENT='{"agent":{"soft-task-vision":{"model":"softoria/Softoria-HD","mode":"primary","tools":{"*":false},"permission":{"*":"deny"}}}}'
 
 exec opencode run --standalone --agent soft-task-vision -m softoria/Softoria-HD \
-  -f "$abs" -- "$question"
+  -f "$abs" -- "$question" < /dev/null

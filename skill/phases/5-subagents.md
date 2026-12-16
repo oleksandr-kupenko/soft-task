@@ -18,6 +18,8 @@ Read `.soft-task/config.json`. Defaults:
 | Reviewer | Softoria-HD (same), unless `engines.reviewer` is `harness` |
 | Vision | Softoria-HD via `engines/vision/see.sh` |
 
+Softoria-HD is a corporate alias; as of 2026-12-16 the model behind it is DeepSeek V4.1 Flash (`deepseek-v4.1-flash-1214`) (GLM 5.3 before that).
+
 Softoria-HD **reads images itself** (its read tool opens them by path). Visual work still has three steps: vision writes a spec → Softoria builds → a fresh vision run, not the builder, checks screenshots.
 
 The ticket field `Модель` / `Model` is ignored when the executor is Softoria-HD. The `Агент` / `Agent` field is not: it is what the dashboard shows. When the actual executor differs from it, launch with `st.py ticket NN start --agent "<name>"`.
@@ -78,7 +80,7 @@ The gateway sometimes returns 502 for minutes. This is not a VPN problem and not
 3. Waiter ends with `SOFTORIA_UP=ok` → for each paused ticket, one tracked Shell:
 
    ```bash
-   <skillRoot>/engines/softoria-hd/run.sh - "<Title>" "$PWD" max <SOFTORIA_SESSION>
+   <skillRoot>/engines/softoria-hd/run.sh - "<Title>" "$PWD" high <SOFTORIA_SESSION>
    ```
 
    `-` sends the built-in «continue after outage» message; the diff base stays the same. Empty `SOFTORIA_SESSION` → relaunch with the original prompt file.
@@ -86,7 +88,7 @@ The gateway sometimes returns 502 for minutes. This is not a VPN problem and not
 
 ### Landing a Softoria ticket
 
-1. Read the return block from the end of the log. Missing → write the request to `tmp/softoria/<run>-NN.more.md` and resume in a new tracked Shell: `run.sh tmp/softoria/<run>-NN.more.md "<Title>" "$PWD" max <SOFTORIA_SESSION>`.
+1. Read the return block from the end of the log. Missing → write the request to `tmp/softoria/<run>-NN.more.md` and resume in a new tracked Shell: `run.sh tmp/softoria/<run>-NN.more.md "<Title>" "$PWD" high <SOFTORIA_SESSION>`.
 2. `<skillRoot>/engines/softoria-hd/diff.sh <slug> "$PWD" --stat` — only zone paths? Outside → `phases/5-repair.md`.
 3. Re-run the ticket's scoped tests yourself. The report is not evidence.
 4. `BLOCKED` / `NEEDS_CONTEXT` → `phases/5-repair.md`. Relaunch with a fuller prompt, not another model.

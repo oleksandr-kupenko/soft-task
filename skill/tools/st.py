@@ -16,7 +16,7 @@
     python3 .soft-task/st.py ticket 02 done --tests 34/0 --commit a1b2c3d
     python3 .soft-task/st.py ticket 03 retry | fail --note "…" | reset
     python3 .soft-task/st.py ticket 02 start --agent "Claude Sonnet 4.5"   # who actually runs it
-    python3 .soft-task/st.py ticket 02 review --agent "Softoria-HD (max)"  # who reviews it
+    python3 .soft-task/st.py ticket 02 review --agent "Softoria-HD (high)"  # who reviews it
     python3 .soft-task/st.py stage build done | fail --note "…"
     python3 .soft-task/st.py add concerns "src/notify.ts:40 — два формата даты"
     python3 .soft-task/st.py add debt.emptyEnv TELEGRAM_BOT_TOKEN

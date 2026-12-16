@@ -397,7 +397,7 @@ npx github:oleksandr-kupenko/soft-task doctor</code></pre>
     <h3 id="reasoning">Модель і рівень міркування</h3>
     <p>
       За замовчуванням усі ролі на Softoria-HD працюють із максимальним рівнем міркування.
-      У <code>config.json</code> це <code>softoria.model: "softoria/Softoria-HD#max"</code>.
+      У <code>config.json</code> це <code>softoria.model: "softoria/Softoria-HD#high"</code>.
       Скрипт <code>run.sh</code> приймає четвертий аргумент <code>variant</code>: <code>low</code>,
       <code>high</code> або <code>max</code>. Якщо його не вказати, буде <code>max</code>.
       Виконавці запускаються без цього аргументу, тож завжди на <code>max</code>.
@@ -408,7 +408,7 @@ npx github:oleksandr-kupenko/soft-task doctor</code></pre>
       Дашборд показує біля кожного тікета, хто його виконує. Ім’я записується у файл тікета ще під час
       плану, бо сам дашборд статичний:
     </p>
-    <pre><code>**Агент:** Softoria-HD (max)</code></pre>
+    <pre><code>**Агент:** Softoria-HD (high)</code></pre>
     <p>
       Якщо виконавець — <code>harness</code>, у рядок записується конкретна модель, наприклад
       <code>Claude Sonnet 4.5</code>. Якщо рядка немає, <code>st.py</code> бере значення з
@@ -416,7 +416,7 @@ npx github:oleksandr-kupenko/soft-task doctor</code></pre>
       оркестратор це виправляє:
     </p>
     <pre><code>python3 .soft-task/st.py ticket 02 start --agent "Claude Sonnet 4.5"
-python3 .soft-task/st.py ticket 02 review --agent "Softoria-HD (max)"</code></pre>
+python3 .soft-task/st.py ticket 02 review --agent "Softoria-HD (high)"</code></pre>
     <p>
       Другий рядок задає рев’юера. Без <code>--agent</code> береться <code>engines.reviewer</code>.
       Поки тікет на рев’ю, на дашборді видно рев’юера, в інших станах — того, хто пише код.

@@ -34,6 +34,7 @@ network = true
 # ledger scores each profile separately, so `soft-high` and `soft-max` are
 # compared as two different executors. Add a profile for every new model.
 
+# Softoria-HD = DeepSeek V4.1 Flash (deepseek-v4.1-flash-1214) as of 2026-12-16.
 [profiles.soft-max]
 engine = "softoria"
 model = "softoria/Softoria-HD"

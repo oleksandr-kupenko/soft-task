@@ -1,6 +1,6 @@
 {
   "label": "Softoria (opencode)",
-  "family": "glm",
+  "family": "deepseek",
   "detect": {
     "bin": "opencode",
     "cmd": "opencode models 2>/dev/null",
@@ -48,6 +48,7 @@
     }
   },
   "notes": [
+    "Softoria-HD is DeepSeek V4.1 Flash (deepseek-v4.1-flash-1214) as of 2026-12-16; GLM 5.3 before that.",
     "Needs the corporate VPN. Slow (tens of minutes per ticket); limits follow [schedule].",
     "Reads images itself: give it the screenshot path."
   ]

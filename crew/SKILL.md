@@ -65,7 +65,8 @@ You are the **orchestrator and reviewer**, never the executor:
 ## Routing
 
 No fixed table — the ledger decides over time. Defaults until it has data:
-- Large routine work (many similar files, tests, DTOs, migrations, scripts) → **Softoria**. `soft-high` for S/M and typical work (much faster, frees threads); `soft-max` for tricky logic, test design, L.
+- **Softoria = Softoria-HD = DeepSeek V4.1 Flash (`deepseek-v4.1-flash-1214`)**, with vision, as of 2026-12-16. Before this the same name ran GLM 5.3, so older `soft-*` ledger rows may score GLM, not the current model.
+- Large routine work (many similar files, tests, DTOs, migrations, scripts) → **Softoria**. `soft-high` by default, including tricky logic, test design and L; `soft-max` only when the user asks for it (about 1.2× slower on hard code, no measured quality gain, hits the 40k output cap more often).
 - Hard or subtle tasks (debugging, architecture, cross-cutting changes) → codex or agy; fast turnaround → agy.
 - Ledger rows with n < 3 for a type → alternate between candidate profiles to gather data; once a profile leads clearly, prefer it.
 - Engines marked «not trusted with secrets» by `crew doctor` never get `!secret` work.

@@ -10,7 +10,7 @@
     "vision": "softoria-hd"
   },
   "softoria": {
-    "model": "softoria/Softoria-HD#max",
+    "model": "softoria/Softoria-HD#high",
     "vpnRequired": true,
     "maxInFlight": 3
   },

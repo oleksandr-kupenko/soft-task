@@ -6,9 +6,9 @@ Read once in preflight, with `adapters/<harness>.md`. **Every agent launch in ev
 
 | Role | Config key | Default | Who it is | Variant |
 |---|---|---|---|---|
-| **executor** | `engines.executor` | `softoria-hd` | every ticket, its repairs, `F1` | `max` |
-| **reviewer** | `engines.reviewer` | `softoria-hd` | point review, re-review of a repair, whole-branch review (`phases/6-review.md`) | `max` |
-| **acceptance** | `engines.acceptance` | `softoria-hd` | the blind checker, gate G4 (`phases/8-final.md` §1) | `max` |
+| **executor** | `engines.executor` | `softoria-hd` | every ticket, its repairs, `F1` | `high` |
+| **reviewer** | `engines.reviewer` | `softoria-hd` | point review, re-review of a repair, whole-branch review (`phases/6-review.md`) | `high` |
+| **acceptance** | `engines.acceptance` | `softoria-hd` | the blind checker, gate G4 (`phases/8-final.md` §1) | `high` |
 | **helper** | `engines.helper` | `softoria-hd` | agents that write no project code: repo exploration → `notes.md` and the G2 coverage reader (`phases/3-spec.md`); ADR and memory agents (`phases/9-memory.md`); git-history digest (`phases/0-memory.md`) | `high` |
 | **vision** | `engines.vision` | `softoria-hd` | design specs and screenshot QA via `engines/vision/see.sh` | — |
 
